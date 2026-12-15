@@ -16,5 +16,12 @@ f3cc58c318c7bcb680c9e20fd69695dd149602f33ccd953f932790dc771a4e35  libtorrent4j.j
 SUMS
     unzip -q libtorrent4j-linux.jar lib/x86_64/libtorrent4j.so
 )
-javac -cp "$work/libtorrent4j.jar" -d "$work/classes" app/src/main/java/dev/rill/client/{Engine,NativeSession,Store,Transfer}.java integration/Loopback.java
-java -Djava.library.path="$work/lib/x86_64" -cp "$work/classes:$work/libtorrent4j.jar" dev.rill.client.Loopback
+javac -cp "$work/libtorrent4j.jar" -d "$work/classes" app/src/main/java/dev/rill/client/{DhtCache,Engine,NativeSession,Store,Transfer}.java integration/Loopback.java
+# Keep HotSpot signal handling active when libtorrent registers its native disk I/O handlers.
+java_bin=$(readlink -f "$(command -v java)")
+jsig="${java_bin%/bin/java}/lib/libjsig.so"
+run=("$java_bin")
+if [[ -f "$jsig" ]]; then
+    run=(env "LD_PRELOAD=$jsig${LD_PRELOAD:+:$LD_PRELOAD}" "$java_bin")
+fi
+"${run[@]}" -Djava.library.path="$work/lib/x86_64" -cp "$work/classes:$work/libtorrent4j.jar" dev.rill.client.Loopback

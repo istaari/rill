@@ -85,6 +85,69 @@ public final class Loopback {
     }
   }
 
+  static void testDhtCache(Store store) throws Exception {
+    File file = store.dhtNodes();
+    check(!file.exists(), "local sessions must leave the DHT cache alone");
+    DhtCache cache = new DhtCache(file);
+    session_params sample = new session_params();
+    session_params restored = new session_params();
+    try {
+      sample.getDht_state().getNodes().add(new UdpEndpoint("192.0.2.1", 6881).swig());
+      sample.getDht_state().getNodes6().add(new UdpEndpoint("2001:db8::1", 6882).swig());
+      sample.getDht_state().getNids().add(new address_sha1_hash_pair());
+      cache.save(sample);
+      cache.save(restored); // A brief offline session must keep the previous contacts.
+      int limit = settings_pack.int_types.connections_limit.swigValue();
+      restored.getSettings().set_int(limit, 77);
+      cache.restore(restored);
+      dht_state state = restored.getDht_state();
+      check(state.getNodes().size() == 1 && state.getNodes6().size() == 1, "cached contacts");
+      check(
+          state.getNids().isEmpty() && restored.getSettings().get_int(limit) == 77,
+          "only node addresses should be restored");
+      state.clear();
+      check(
+          file.setLastModified(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(4)),
+          "cache age");
+      cache.restore(restored);
+      check(state.getNodes().isEmpty() && state.getNodes6().isEmpty(), "stale cache");
+      Store.put(file, new byte[] {1, 2, 3});
+      cache.restore(restored);
+      check(state.getNodes().isEmpty(), "damaged cache");
+    } finally {
+      sample.delete();
+      restored.delete();
+    }
+    System.out.println("PASS DHT cache, expiry and recovery");
+  }
+
+  static void testResumePeer(Store store) throws Exception {
+    // The magnet has no tracker or peer hint. Only the incomplete resume data has this address.
+    try (Engine e = new Engine(store, new Log(), true);
+        ServerSocket target = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))) {
+      target.setSoTimeout(20000);
+      Transfer magnet =
+          NativeSession.magnet("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567");
+      e.add(magnet, null);
+      Transfer t = e.require(magnet.id);
+      AddTorrentParams saved = AddTorrentParams.parseMagnetUri(t.magnet);
+      saved.setSavePath(store.data(t).getAbsolutePath());
+      saved.peers(Collections.singletonList(new TcpEndpoint("127.0.0.1", target.getLocalPort())));
+      byte_vector data = libtorrent.write_resume_data_buf_ex(saved.swig());
+      try {
+        Store.put(store.resume(t), Vectors.byte_vector2bytes(data));
+      } finally {
+        data.delete();
+      }
+      e.tick(null);
+      try (Socket peer = target.accept()) {
+        check(peer.getInetAddress().isLoopbackAddress(), "cached peer connection");
+      }
+      e.remove(t);
+    }
+    System.out.println("PASS reconnect to a cached TCP peer before metadata");
+  }
+
   public static void main(String[] args) throws Exception {
     run(Files.createTempDirectory("rill-test-"));
   }
@@ -249,6 +312,8 @@ public final class Loopback {
         e.remove(job);
         System.out.println("PASS private torrent discovery restrictions and network change");
       }
+      testResumePeer(store);
+      testDhtCache(store);
       System.out.println(
           "PASS local magnet and torrent transfers, selection, restart, recheck, seeding and"
               + " removal");

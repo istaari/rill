@@ -165,7 +165,10 @@ final class Engine implements AutoCloseable {
     for (Transfer t : session.attached()) if (!wanted.contains(t)) detach(t);
     session.trackerPolicy(wanted);
     boolean checkpoint = System.nanoTime() >= nextSave;
-    if (checkpoint) nextSave = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+    if (checkpoint) {
+      nextSave = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+      session.checkpointDht();
+    }
     for (Transfer t : wanted) {
       try {
         TorrentHandle h = handle(t);
@@ -194,6 +197,7 @@ final class Engine implements AutoCloseable {
     t.seeds = s.numSeeds();
     t.uploaded = Math.max(t.uploaded, s.allTimeUpload());
     if (!s.hasMetadata()) {
+      session.lookForPeers(t, h);
       t.phase = "Getting metadata";
       return;
     }
@@ -244,6 +248,7 @@ final class Engine implements AutoCloseable {
         t.complete = false;
         store.save(t);
       }
+      session.lookForPeers(t, h);
       t.phase = t.peers == 0 ? "Finding peers" : "Downloading";
     }
   }

@@ -23,6 +23,10 @@ final class Store {
     return new File(queue, t.id + ".torrent");
   }
 
+  File dhtNodes() {
+    return new File(queue, "dht.nodes");
+  }
+
   File resume(Transfer t) {
     return new File(queue, t.id + ".resume");
   }

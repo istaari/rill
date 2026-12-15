@@ -19,6 +19,10 @@ final class NativeSession implements AutoCloseable {
   private final Map<Transfer, Integer> pending = new HashMap<>();
   private final Set<Transfer> resolving = ConcurrentHashMap.newKeySet();
   private final alert_notify_callback notifier;
+  private final DhtCache dht;
+  private final Map<Transfer, Long> retryDht = new HashMap<>();
+  private boolean bootstrapped;
+  private long nextDhtSave;
   private boolean parallelTiers;
   private int down = -1, up = -1;
 
@@ -34,11 +38,14 @@ final class NativeSession implements AutoCloseable {
             .error_notification
             .or_(alert.storage_notification)
             .or_(alert.status_notification)
+            .or_(dht_bootstrap_alert.static_category)
             .to_int());
     cfg.connectionsLimit(160).maxPeerlistSize(1200).stopTrackerTimeout(1);
     // Try more candidates from the first peer list, within the session connection budget.
     cfg.setInteger(settings_pack.int_types.torrent_connect_boost.swigValue(), 48);
     cfg.setInteger(settings_pack.int_types.connection_speed.swigValue(), 48);
+    // Fall back to TCP sooner when the peer or mobile network drops uTP handshakes.
+    cfg.setInteger(settings_pack.int_types.utp_connect_timeout.swigValue(), 1500);
     cfg.setInteger(settings_pack.int_types.dht_search_branching.swigValue(), 8);
     cfg.setInteger(settings_pack.int_types.max_concurrent_http_announces.swigValue(), 12);
     // Keep fast peers supplied with requests across high latency and brief flash write stalls.
@@ -57,7 +64,15 @@ final class NativeSession implements AutoCloseable {
             ? ""
             : "dht.libtorrent.org:25401,router.bittorrent.com:6881,router.utorrent.com:6881");
     cfg.listenInterfaces(local ? "127.0.0.1:0" : "0.0.0.0:0,[::]:0");
-    lib = new session(new SessionParams(cfg).swig());
+    dht = local ? null : new DhtCache(store.dhtNodes());
+    session_params params = new session_params(cfg.swig());
+    try {
+      if (dht != null) dht.restore(params);
+      lib = new session(params);
+    } finally {
+      params.delete();
+    }
+    nextDhtSave = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
     // Keep a strong reference to the SWIG director until the native thread has joined.
     notifier =
         new alert_notify_callback() {
@@ -85,6 +100,28 @@ final class NativeSession implements AutoCloseable {
             .setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), parallel)
             .swig());
     parallelTiers = parallel;
+  }
+
+  void checkpointDht() {
+    if (dht == null || System.nanoTime() - nextDhtSave < 0) return;
+    dht.checkpoint(lib);
+    nextDhtSave = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
+  }
+
+  // A magnet can start before the DHT is up. Retry only while no peers are connected.
+  void lookForPeers(Transfer t, TorrentHandle h) {
+    if (dht == null || t.privateTorrent || t.complete || t.peers > 0) {
+      retryDht.remove(t);
+      return;
+    }
+    long now = System.nanoTime();
+    Long due = retryDht.get(t);
+    if (due == null) {
+      retryDht.put(t, now + TimeUnit.SECONDS.toNanos(30));
+    } else if (now - due >= 0 && lib.is_dht_running()) {
+      h.forceDHTAnnounce();
+      retryDht.put(t, now + TimeUnit.MINUTES.toNanos(3));
+    }
   }
 
   void metadataReady(Transfer t) {
@@ -191,7 +228,16 @@ final class NativeSession implements AutoCloseable {
           AddTorrentParams p = new AddTorrentParams(raw);
           Transfer identity = new Transfer();
           identify(identity, p.getInfoHashes());
-          if (identity.matches(t) && p.getTorrentInfo() != null) return p;
+          if (identity.matches(t)) {
+            if (p.getTorrentInfo() != null) return p;
+            if (!t.magnet.isEmpty() && !t.privateTorrent) {
+              // An interrupted metadata fetch may already have useful peer addresses.
+              AddTorrentParams magnet = AddTorrentParams.parseMagnetUri(t.magnet);
+              magnet.swig().getPeers().addAll(p.swig().getPeers());
+              magnet.swig().setBanned_peers(p.swig().getBanned_peers());
+              return magnet;
+            }
+          }
         }
       } catch (IOException | RuntimeException ignored) {
         // Reopen the original and let libtorrent verify existing pieces.
@@ -264,6 +310,11 @@ final class NativeSession implements AutoCloseable {
   void drain() throws IOException {
     lib.pop_alerts(events);
     for (alert a : events) {
+      if (!bootstrapped && a.type() == dht_bootstrap_alert.alert_type) {
+        bootstrapped = true;
+        long now = System.nanoTime();
+        retryDht.replaceAll((t, due) -> now);
+      }
       boolean ok = a.type() == save_resume_data_alert.alert_type;
       if (!ok && a.type() != save_resume_data_failed_alert.alert_type) continue;
       torrent_alert event =
@@ -312,6 +363,7 @@ final class NativeSession implements AutoCloseable {
       if (h.isValid()) lib.remove_torrent(h.swig());
       pending.remove(t);
       handles.remove(t);
+      retryDht.remove(t);
       resolving.remove(t);
     }
   }
@@ -322,6 +374,7 @@ final class NativeSession implements AutoCloseable {
       lib.pause();
       for (Transfer t : handles.keySet()) save(t, true);
       await(null);
+      if (dht != null) dht.checkpoint(lib);
     } finally {
       resolving.clear();
       handles.clear();
