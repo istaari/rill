@@ -21,6 +21,7 @@ final class NativeSession implements AutoCloseable {
   private final alert_notify_callback notifier;
   private final DhtCache dht;
   private final Map<Transfer, Long> retryDht = new HashMap<>();
+  private TorrentHandle pausing;
   private boolean bootstrapped;
   private long nextDhtSave;
   private boolean parallelTiers;
@@ -48,6 +49,8 @@ final class NativeSession implements AutoCloseable {
     cfg.setInteger(settings_pack.int_types.utp_connect_timeout.swigValue(), 1500);
     cfg.setInteger(settings_pack.int_types.dht_search_branching.swigValue(), 8);
     cfg.setInteger(settings_pack.int_types.max_concurrent_http_announces.swigValue(), 12);
+    // uTP peers, DHT lookups and UDP trackers share a receive socket per interface.
+    cfg.setInteger(settings_pack.int_types.recv_socket_buffer_size.swigValue(), 1024 * 1024);
     // Keep fast peers supplied with requests across high latency and brief flash write stalls.
     cfg.setInteger(settings_pack.int_types.max_out_request_queue.swigValue(), 1000);
     cfg.setInteger(settings_pack.int_types.max_queued_disk_bytes.swigValue(), 4 * 1024 * 1024);
@@ -310,6 +313,11 @@ final class NativeSession implements AutoCloseable {
   void drain() throws IOException {
     lib.pop_alerts(events);
     for (alert a : events) {
+      if (pausing != null
+          && a.type() == torrent_paused_alert.alert_type
+          && pausing.swig().eq(alert.cast_to_torrent_paused_alert(a).getHandle())) {
+        pausing = null;
+      }
       if (!bootstrapped && a.type() == dht_bootstrap_alert.alert_type) {
         bootstrapped = true;
         long now = System.nanoTime();
@@ -343,7 +351,7 @@ final class NativeSession implements AutoCloseable {
 
   private void await(Transfer item) throws IOException {
     long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1800);
-    while ((item == null ? !pending.isEmpty() : pending.containsKey(item))
+    while ((pausing != null || (item == null ? !pending.isEmpty() : pending.containsKey(item)))
         && System.nanoTime() < until) {
       lib.wait_for_alert_ms(80);
       drain();
@@ -355,11 +363,17 @@ final class NativeSession implements AutoCloseable {
     if (h == null) return;
     try {
       if (h.isValid()) {
+        // The last pieces can finish before the disk queue drains. Wait for the pause
+        // acknowledgement before taking the final snapshot of a completed download.
+        if (t.complete) pausing = h;
         h.pause();
+        if (pausing != null) await(t);
+        pausing = null;
         save(t, true);
         await(t);
       }
     } finally {
+      pausing = null;
       if (h.isValid()) lib.remove_torrent(h.swig());
       pending.remove(t);
       handles.remove(t);

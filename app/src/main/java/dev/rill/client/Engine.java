@@ -240,7 +240,7 @@ final class Engine implements AutoCloseable {
       }
       if (first) {
         store.save(t);
-        session.save(t, true);
+        if (t.active) session.save(t, true); // Auto-stop saves once after the disk flush.
         listener.finished(t.copy());
       }
     } else {

@@ -163,17 +163,43 @@ public final class Loopback {
     }
   }
 
+  // Exercise sustained transfers without holding two large files in the Android heap.
+  private static final int SAMPLE_BYTES = 96 * 1024 * 1024;
+  private static final int CHUNK_BYTES = 64 * 1024;
+
+  static void writeSample(Path path) throws IOException {
+    Random random = new Random(42);
+    byte[] chunk = new byte[CHUNK_BYTES];
+    try (OutputStream out = Files.newOutputStream(path)) {
+      for (int n = 0; n < SAMPLE_BYTES; n += chunk.length) {
+        random.nextBytes(chunk);
+        out.write(chunk);
+      }
+    }
+  }
+
+  static void verifySample(Path path) throws IOException {
+    Random random = new Random(42);
+    byte[] actual = new byte[CHUNK_BYTES], expected = new byte[CHUNK_BYTES];
+    try (DataInputStream in = new DataInputStream(Files.newInputStream(path))) {
+      for (int n = 0; n < SAMPLE_BYTES; n += actual.length) {
+        random.nextBytes(expected);
+        in.readFully(actual);
+        check(Arrays.equals(expected, actual), "wrong bytes at offset " + n);
+      }
+      check(in.read() == -1, "unexpected trailing bytes");
+    }
+  }
+
   static void exercise(Path tmp) throws Exception {
     System.out.println("libtorrent " + libtorrent.version());
-    byte[] bytes = new byte[768 * 1024];
-    new Random(42).nextBytes(bytes);
     Path dir = Files.createDirectories(tmp.resolve("source/Collection"));
-    Files.write(dir.resolve("sample.bin"), bytes);
+    writeSample(dir.resolve("sample.bin"));
     Files.write(
         dir.resolve("note.txt"),
         "Independent local test\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     byte[] torrent =
-        new TorrentBuilder().path(dir.toFile()).pieceSize(16384).generate().entry().bencode();
+        new TorrentBuilder().path(dir.toFile()).pieceSize(32768).generate().entry().bencode();
     Transfer file =
         NativeSession.inspect(Files.write(tmp.resolve("sample.torrent"), torrent).toFile());
     check(
@@ -253,11 +279,9 @@ public final class Loopback {
         for (Transfer.Part p : t.parts) if (p.name().equals("sample.bin")) selected.set(p.index);
         e.choose(t, selected, true);
         await(e, t, port, () -> t.complete);
-        check(!t.active && t.total == bytes.length, "post-completion policy");
-        check(
-            Arrays.equals(
-                bytes, Files.readAllBytes(store.data(t).toPath().resolve("Collection/sample.bin"))),
-            "bytes");
+        check(!t.active && t.total == SAMPLE_BYTES, "post-completion policy");
+        verifySample(store.data(t).toPath().resolve("Collection/sample.bin"));
+        System.out.println("PASS 96 MiB transfer with byte-for-byte verification");
         check(!Files.exists(store.data(t).toPath().resolve("Collection/note.txt")), "skipped file");
       }
       try (Engine e = new Engine(store, log, true)) {
@@ -265,6 +289,9 @@ public final class Loopback {
         check(r.complete && !r.active && r.sequential && r.selected.cardinality() == 1, "restart");
         e.run(r, true);
         await(e, r, port, () -> "Seeding".equals(r.status()));
+        check(
+            e.handle(r).status(true).totalPayloadDownload() == 0,
+            "resuming a complete transfer downloaded data again");
         e.all(false);
         e.tick(null);
         check(e.handle(r) == null, "pause");
@@ -275,6 +302,7 @@ public final class Loopback {
         e.seed = true;
         await(e, t, port, () -> t.complete);
         check(t.active, "seeding");
+        verifySample(store.data(t).toPath().resolve("Collection/sample.bin"));
         e.recheck(t);
         await(e, t, port, () -> t.complete);
         check(store.ready(t, t.parts.get(0)).isFile(), "export path");
@@ -290,7 +318,7 @@ public final class Loopback {
         byte[] restricted =
             new TorrentBuilder()
                 .path(dir.toFile())
-                .pieceSize(16384)
+                .pieceSize(32768)
                 .setPrivate(true)
                 .generate()
                 .entry()
