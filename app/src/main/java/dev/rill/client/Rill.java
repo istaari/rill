@@ -8,6 +8,7 @@ import android.widget.Toast;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Process-owned queue survives Activity recreation. Only the coordinator accesses live jobs. */
 public final class Rill extends Application implements Engine.Listener {
@@ -34,6 +35,7 @@ public final class Rill extends Application implements Engine.Listener {
   private volatile TransferService service;
   private volatile long revision;
   private ScheduledFuture<?> ticker;
+  private final AtomicBoolean wakePosted = new AtomicBoolean();
   private Observer observer;
   private List<Transfer> latest;
   private volatile String exporting;
@@ -140,6 +142,19 @@ public final class Rill extends Application implements Engine.Listener {
             message(reason(ex));
           }
         });
+  }
+
+  @Override
+  public void wake() {
+    // Coalesce bursts of native alerts. The one-second ticker remains the fallback.
+    if (!wakePosted.compareAndSet(false, true)) return;
+    worker.schedule(
+        () -> {
+          wakePosted.set(false);
+          if (running()) cycle(revision);
+        },
+        25,
+        TimeUnit.MILLISECONDS);
   }
 
   private void cycle(long token) {

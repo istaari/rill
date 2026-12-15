@@ -5,6 +5,7 @@ import static org.libtorrent4j.TorrentFlags.*;
 import java.io.*;
 import java.nio.file.Files;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.libtorrent4j.*;
 import org.libtorrent4j.swig.*;
@@ -16,9 +17,12 @@ final class NativeSession implements AutoCloseable {
   private final alert_ptr_vector events = new alert_ptr_vector();
   private final Map<Transfer, TorrentHandle> handles = new LinkedHashMap<>();
   private final Map<Transfer, Integer> pending = new HashMap<>();
+  private final Set<Transfer> resolving = ConcurrentHashMap.newKeySet();
+  private final alert_notify_callback notifier;
+  private boolean parallelTiers;
   private int down = -1, up = -1;
 
-  NativeSession(Store store, boolean local) {
+  NativeSession(Store store, boolean local, Engine.Listener listener) {
     this.store = store;
     SettingsPack cfg = new SettingsPack();
     cfg.setString(
@@ -31,7 +35,15 @@ final class NativeSession implements AutoCloseable {
             .or_(alert.storage_notification)
             .or_(alert.status_notification)
             .to_int());
-    cfg.connectionsLimit(120).maxPeerlistSize(1200).stopTrackerTimeout(1);
+    cfg.connectionsLimit(160).maxPeerlistSize(1200).stopTrackerTimeout(1);
+    // Try more candidates from the first peer list, within the session connection budget.
+    cfg.setInteger(settings_pack.int_types.torrent_connect_boost.swigValue(), 48);
+    cfg.setInteger(settings_pack.int_types.connection_speed.swigValue(), 48);
+    cfg.setInteger(settings_pack.int_types.dht_search_branching.swigValue(), 8);
+    cfg.setInteger(settings_pack.int_types.max_concurrent_http_announces.swigValue(), 12);
+    // Keep fast peers supplied with requests across high latency and brief flash write stalls.
+    cfg.setInteger(settings_pack.int_types.max_out_request_queue.swigValue(), 1000);
+    cfg.setInteger(settings_pack.int_types.max_queued_disk_bytes.swigValue(), 4 * 1024 * 1024);
     cfg.setMaxMetadataSize(Transfer.MAX_BYTES);
     cfg.setBoolean(settings_pack.bool_types.ssrf_mitigation.swigValue(), true);
     cfg.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false);
@@ -46,7 +58,37 @@ final class NativeSession implements AutoCloseable {
             : "dht.libtorrent.org:25401,router.bittorrent.com:6881,router.utorrent.com:6881");
     cfg.listenInterfaces(local ? "127.0.0.1:0" : "0.0.0.0:0,[::]:0");
     lib = new session(new SessionParams(cfg).swig());
+    // Keep a strong reference to the SWIG director until the native thread has joined.
+    notifier =
+        new alert_notify_callback() {
+          @Override
+          public void on_alert() {
+            if (!resolving.isEmpty()) listener.wake();
+          }
+        };
+    lib.set_alert_notify_callback(notifier);
     lib.resume();
+  }
+
+  void trackerPolicy(Set<Transfer> wanted) {
+    // This switch is session-wide. Preserve normal failover for private and very large lists.
+    boolean parallel = true;
+    for (Transfer t : wanted) {
+      if (t.privateTorrent || t.trackers > 32) {
+        parallel = false;
+        break;
+      }
+    }
+    if (parallelTiers == parallel) return;
+    lib.apply_settings(
+        new SettingsPack()
+            .setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), parallel)
+            .swig());
+    parallelTiers = parallel;
+  }
+
+  void metadataReady(Transfer t) {
+    resolving.remove(t);
   }
 
   void limits(int download, int upload) {
@@ -179,16 +221,24 @@ final class NativeSession implements AutoCloseable {
             .or_(DEFAULT_DONT_DOWNLOAD);
     torrent_flags_t flags = p.getFlags().and_(clear.inv()).or_(DUPLICATE_IS_ERROR);
     if (t.sequential) flags = flags.or_(SEQUENTIAL_DOWNLOAD);
+    if (t.privateTorrent) flags = flags.or_(DISABLE_DHT).or_(DISABLE_PEX).or_(DISABLE_LSD);
     // Upload mode permits metadata exchange but holds payload requests until validation.
     if (!info) flags = flags.or_(UPLOAD_MODE);
     else if (!t.parts.isEmpty()) p.filePriorities(priorities(t));
     p.setFlags(flags);
     error_code ec = new error_code();
     torrent_handle raw = lib.add_torrent(p.swig(), ec);
-    if (ec.value() != 0 || !raw.is_valid())
+    if (ec.value() != 0 || !raw.is_valid()) {
       throw new IOException(ec.value() != 0 ? ec.message() : "Could not start.");
+    }
     TorrentHandle h = new TorrentHandle(raw);
     handles.put(t, h);
+    if (!info) {
+      // The callback fires only when the alert queue changes from empty to nonempty.
+      // Drain any startup alerts now. The caller checks for already available metadata next.
+      resolving.add(t);
+      drain();
+    }
     if (t.verify && info) h.forceRecheck();
     return h;
   }
@@ -262,6 +312,7 @@ final class NativeSession implements AutoCloseable {
       if (h.isValid()) lib.remove_torrent(h.swig());
       pending.remove(t);
       handles.remove(t);
+      resolving.remove(t);
     }
   }
 
@@ -272,10 +323,12 @@ final class NativeSession implements AutoCloseable {
       for (Transfer t : handles.keySet()) save(t, true);
       await(null);
     } finally {
+      resolving.clear();
       handles.clear();
       pending.clear();
       events.delete();
       lib.delete();
+      notifier.delete();
     }
   }
 }

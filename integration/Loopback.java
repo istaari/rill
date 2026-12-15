@@ -1,9 +1,12 @@
 package dev.rill.client;
 
 import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
@@ -12,16 +15,21 @@ import org.libtorrent4j.swig.*;
 
 /** Same native exercise on a Linux JVM and on Android. No outside swarm. */
 public final class Loopback {
-  static final Engine.Listener LOG =
-      new Engine.Listener() {
-        public void message(String s) {
-          System.out.println(s);
-        }
+  static final class Log implements Engine.Listener {
+    final Semaphore alerts = new Semaphore(0);
 
-        public void finished(Transfer t) {
-          System.out.println("Finished " + t.title);
-        }
-      };
+    public void wake() {
+      alerts.release();
+    }
+
+    public void message(String s) {
+      System.out.println(s);
+    }
+
+    public void finished(Transfer t) {
+      System.out.println("Finished " + t.title);
+    }
+  }
 
   static void check(boolean ok, String why) {
     if (!ok) throw new AssertionError(why);
@@ -43,6 +51,37 @@ public final class Loopback {
         h.swig().connect_peer(new TcpEndpoint("127.0.0.1", port).swig());
       check(System.nanoTime() < deadline, "Timeout " + t.status() + " " + t.done + "/" + t.total);
       Thread.sleep(100);
+    }
+  }
+
+  static String tracker(ServerSocket server) {
+    return "&tr=http%3A%2F%2F127.0.0.1%3A" + server.getLocalPort() + "%2Fannounce";
+  }
+
+  // The first tracker never answers. Only the second tracker knows the local seed.
+  static void announce(ServerSocket live, int port) throws IOException {
+    live.setSoTimeout(8000);
+    try (Socket socket = live.accept()) {
+      socket.setSoTimeout(5000);
+      BufferedReader in =
+          new BufferedReader(
+              new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+      String request = in.readLine();
+      check(request != null && request.startsWith("GET /announce?"), "tracker request");
+      while (true) {
+        String line = in.readLine();
+        if (line == null || line.isEmpty()) break;
+      }
+      ByteArrayOutputStream response = new ByteArrayOutputStream();
+      response.write("d8:intervali900e5:peers6:".getBytes(StandardCharsets.US_ASCII));
+      response.write(new byte[] {127, 0, 0, 1, (byte) (port >> 8), (byte) port, 'e'});
+      OutputStream out = socket.getOutputStream();
+      out.write(
+          ("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                  + response.size()
+                  + "\r\n\r\n")
+              .getBytes(StandardCharsets.US_ASCII));
+      response.writeTo(out);
     }
   }
 
@@ -110,21 +149,42 @@ public final class Loopback {
       int port = seeder.listen_port();
       check(seed.status(true).isSeeding() && port > 0, "test seed");
       Store store = new Store(tmp.resolve("client").toFile());
-      Transfer m = NativeSession.magnet(seed.makeMagnetUri());
-      m.choose = true;
-      try (Engine e = new Engine(store, LOG, true)) {
-        e.add(m, null);
-        Transfer t = e.require(m.id);
-        try {
-          e.add(file, torrent);
-          throw new AssertionError("duplicate");
-        } catch (IOException expected) {
-          check(expected.getMessage().startsWith("Already"), "duplicate rejection");
+      Log log = new Log();
+      Transfer m;
+      try (Engine e = new Engine(store, log, true)) {
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
+        try (ServerSocket stalled = new ServerSocket(0, 4, loopback);
+            ServerSocket live = new ServerSocket(0, 4, loopback)) {
+          m =
+              NativeSession.magnet(
+                  "magnet:?xt=urn:btih:" + file.v1 + tracker(stalled) + tracker(live));
+          m.choose = true;
+          e.add(m, null);
+          Transfer t = e.require(m.id);
+          try {
+            e.add(file, torrent);
+            throw new AssertionError("duplicate");
+          } catch (IOException expected) {
+            check(expected.getMessage().startsWith("Already"), "duplicate rejection");
+          }
+          e.tick("Waiting for Wi-Fi");
+          check(e.handle(t) == null, "network gate");
+          e.tick(null);
+          announce(live, port);
+          // Only native alerts wake the coordinator. Never inject a peer or poll on a timer.
+          long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+          while (!t.waiting()) {
+            check(
+                log.alerts.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS),
+                "missing metadata wake-up");
+            log.alerts.drainPermits();
+            e.tick(null);
+            check(t.error.isEmpty(), t.error);
+          }
+          check(!t.active && !t.complete && t.done == 0, "payload before selection");
+          System.out.println("PASS stalled first tracker, peer discovery and magnet alert");
         }
-        e.tick("Waiting for Wi-Fi");
-        check(e.handle(t) == null, "network gate");
-        await(e, t, port, t::waiting);
-        check(!t.active && !t.complete && t.done == 0, "payload before selection");
+        Transfer t = e.require(m.id);
         check(store.resume(t).isFile(), "metadata cache");
         BitSet selected = new BitSet();
         for (Transfer.Part p : t.parts) if (p.name().equals("sample.bin")) selected.set(p.index);
@@ -137,7 +197,7 @@ public final class Loopback {
             "bytes");
         check(!Files.exists(store.data(t).toPath().resolve("Collection/note.txt")), "skipped file");
       }
-      try (Engine e = new Engine(store, LOG, true)) {
+      try (Engine e = new Engine(store, log, true)) {
         Transfer r = e.require(m.id);
         check(r.complete && !r.active && r.sequential && r.selected.cardinality() == 1, "restart");
         e.run(r, true);
@@ -163,6 +223,31 @@ public final class Loopback {
         await(e, t, port, () -> "Seeding".equals(t.status()));
         e.remove(t);
         check(!e.hasWork(), "leftover transfers");
+
+        byte[] restricted =
+            new TorrentBuilder()
+                .path(dir.toFile())
+                .pieceSize(16384)
+                .setPrivate(true)
+                .generate()
+                .entry()
+                .bencode();
+        Transfer privateFile =
+            NativeSession.inspect(Files.write(tmp.resolve("private.torrent"), restricted).toFile());
+        check(privateFile.privateTorrent, "private metadata");
+        e.add(privateFile, restricted);
+        e.tick(null);
+        Transfer job = e.require(privateFile.id);
+        torrent_flags_t flags = e.handle(job).status(true).flags();
+        check(
+            flags.and_(TorrentFlags.DISABLE_DHT).non_zero()
+                && flags.and_(TorrentFlags.DISABLE_PEX).non_zero()
+                && flags.and_(TorrentFlags.DISABLE_LSD).non_zero(),
+            "private peer discovery");
+        e.tick("Waiting for Wi-Fi");
+        check(e.handle(job) == null, "network gate after startup");
+        e.remove(job);
+        System.out.println("PASS private torrent discovery restrictions and network change");
       }
       System.out.println(
           "PASS local magnet and torrent transfers, selection, restart, recheck, seeding and"

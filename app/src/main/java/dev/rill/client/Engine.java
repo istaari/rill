@@ -13,6 +13,9 @@ final class Engine implements AutoCloseable {
     void message(String text);
 
     void finished(Transfer t);
+
+    // Called on the libtorrent thread. Schedule work without calling back into the session.
+    default void wake() {}
   }
 
   final Map<String, Transfer> jobs = new LinkedHashMap<>();
@@ -147,7 +150,7 @@ final class Engine implements AutoCloseable {
       return;
     }
     if (session == null) {
-      session = new NativeSession(store, local);
+      session = new NativeSession(store, local, listener);
       nextSave = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
     }
     session.limits(downLimit, upLimit);
@@ -160,6 +163,7 @@ final class Engine implements AutoCloseable {
         else t.idle("Queued");
       }
     for (Transfer t : session.attached()) if (!wanted.contains(t)) detach(t);
+    session.trackerPolicy(wanted);
     boolean checkpoint = System.nanoTime() >= nextSave;
     if (checkpoint) nextSave = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
     for (Transfer t : wanted) {
@@ -194,6 +198,7 @@ final class Engine implements AutoCloseable {
       return;
     }
     if (t.parts.isEmpty() || s.flags().and_(TorrentFlags.UPLOAD_MODE).non_zero()) {
+      session.metadataReady(t);
       NativeSession.catalog(t, h.torrentFile());
       check(t);
       t.trackers = h.trackers().size();
