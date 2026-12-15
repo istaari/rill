@@ -35,6 +35,19 @@ Use gradlew.bat on Windows. The wrapper pins Gradle 8.13 with its distribution c
 
 Debug builds use the machine's development signing key. Use Android Studio's **Generate Signed Bundle / APK** flow with a private long-lived release key for distribution. Do not check signing credentials into version control. Minification is disabled. If you enable R8, preserve the libtorrent4j SWIG classes and repeat the native tests.
 
+## GitHub Actions
+
+[Android CI](https://github.com/istaari/rill/actions/workflows/android.yml) runs Android lint, unit tests, and native transfer tests on Linux and an Android 15 emulator for branch pushes, pull requests, and tag pushes. If checks fail, open the run to download any available reports.
+
+Push any new Git tag to build a debug APK after the checks pass. For example, to tag the current commit as `v1.0.1`, run
+
+```sh
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+Open the tag’s workflow run and download **Rill-v1.0.1-debug.apk** under **Artifacts**. The tag sets the filename. The app version comes from `app/build.gradle`. Each runner uses a temporary debug signing key, so installing over a previous build may require uninstalling it first. Export your downloads before uninstalling.
+
 ## Tests
 
 | Command | Coverage |
