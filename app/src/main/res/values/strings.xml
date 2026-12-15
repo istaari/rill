@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Rill</string>
+    <string name="selection_summary">%1$d of %2$d · %3$s</string>
+    <string name="file_summary">%1$s\n%2$s</string>
+    <string name="transfer_stats">%1$s\n↓ %2$s      ↑ %3$s      %4$s sent\n%5$s   ·   %6$s   ·   %7$s%8$s</string>
+    <string name="file_list_title">Files  ·  %1$d of %2$d%3$s</string>
+    <plurals name="peers"><item quantity="one">%d peer</item><item quantity="other">%d peers</item></plurals>
+    <plurals name="seeds"><item quantity="one">%d seed</item><item quantity="other">%d seeds</item></plurals>
+    <plurals name="trackers"><item quantity="one">%d tracker</item><item quantity="other">%d trackers</item></plurals>
+</resources>

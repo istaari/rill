@@ -1,0 +1,19 @@
+<resources>
+    <style name="RillTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/paper</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <color name="paper">#101918</color>
+    <color name="surface">#1C2A28</color>
+    <color name="ink">#EDF9F5</color>
+    <color name="muted">#A4BAB3</color>
+    <color name="accent">#79DEC4</color>
+    <color name="tint">#1F443C</color>
+    <color name="line">#314340</color>
+    <color name="red">#FFA8A5</color>
+    <color name="tile">#123F39</color>
+</resources>
