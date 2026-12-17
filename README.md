@@ -6,7 +6,7 @@
 
 Rill is a BitTorrent client for Android. You can select files, pause transfers and set speed limits.
 
-**[Download the debug APK](https://github.com/istaari/rill/actions/runs/49543176224/artifacts/16880868243)** · [Build from source](#build-and-test) · [Report a problem](https://github.com/istaari/rill/issues/new)
+**[Download the debug APK](https://github.com/istaari/rill/actions/runs/49710152061/artifacts/16959820435)** · [Build from source](#build-and-test) · [Report a problem](https://github.com/istaari/rill/issues/new)
 
 Sign in to GitHub to download the APK. You can use this link until 15 March 2027.
 
