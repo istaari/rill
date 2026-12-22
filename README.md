@@ -18,6 +18,15 @@ Sign in to GitHub to download the APK. You can use this link until 15 March 2027
   <img src="docs/screenshots/transfer-details.png" width="31%" alt="The transfer details show two completed files and one skipped file.">
 </p>
 
+
+## BitTorrent protocol architecture
+
+The diagram below gives a high-level view of how a BitTorrent client handles torrent metadata, peer discovery, peer connections, piece scheduling, data verification, and seeding.
+
+<p align="center">
+  <img src="docs/assets/bittorrent-client-architecture.svg" alt="BitTorrent client protocol architecture, including metadata parsing, tracker and DHT peer discovery, peer wire communication, piece scheduling, verification, upload and the swarm." width="100%">
+</p>
+
 ## Download files
 
 During a download, Rill sends file data to other peers. They can see your IP address.
