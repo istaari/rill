@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120" role="img" aria-labelledby="title desc">
+  <title id="title">BitTorrent Client Protocol Architecture</title>
+  <desc id="desc">Architecture diagram showing a BitTorrent client, its local components, peer discovery mechanisms, swarm peers, trackers, file-piece transfer, verification, and seeding.</desc>
+  <defs>
+    <style>
+      text{font-family:Inter,Arial,sans-serif;fill:#172033} .title{font-size:30px;font-weight:700}.subtitle{font-size:15px;fill:#526078}
+      .section{font-size:18px;font-weight:700}.h{font-size:15px;font-weight:700}.t{font-size:13px}.small{font-size:11px;fill:#526078}
+      .node{fill:#fff;stroke:#8795aa;stroke-width:1.6}.client{fill:#eef4ff;stroke:#4778c7;stroke-width:2.2}.disc{fill:#f1f7ff;stroke:#4f83c2;stroke-width:1.6}.data{fill:#eff9f2;stroke:#43976a;stroke-width:1.6}.meta{fill:#fff7e9;stroke:#c18a34;stroke-width:1.6}.soft{fill:#f5f6f8;stroke:#9aa5b5;stroke-width:1.4}
+      .line{fill:none;stroke:#526078;stroke-width:2;marker-end:url(#arrow)} .dashed{fill:none;stroke:#6b7a90;stroke-width:1.8;stroke-dasharray:7 6;marker-end:url(#arrow)} .green{fill:none;stroke:#31865b;stroke-width:2.4;marker-end:url(#greenArrow)} .orange{fill:none;stroke:#b57a24;stroke-width:2;marker-end:url(#orangeArrow)}
+      .label{font-size:11px;fill:#526078} .white{fill:#fff}
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#526078"/></marker>
+    <marker id="greenArrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#31865b"/></marker>
+    <marker id="orangeArrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#b57a24"/></marker>
+  </defs>
+  <rect width="1600" height="1120" fill="#fbfcfe"/>
+  <text x="60" y="58" class="title">BitTorrent Client — Protocol Architecture</text>
+  <text x="60" y="86" class="subtitle">How metadata, peer discovery, piece exchange, verification, and seeding fit together</text>
+
+  <!-- User inputs -->
+  <rect x="60" y="130" width="280" height="145" rx="14" class="meta"/>
+  <text x="82" y="160" class="section">User / Input</text>
+  <rect x="82" y="178" width="112" height="38" rx="8" class="node"/><text x="138" y="202" text-anchor="middle" class="t">.torrent file</text>
+  <rect x="207" y="178" width="110" height="38" rx="8" class="node"/><text x="262" y="202" text-anchor="middle" class="t">Magnet URI</text>
+  <text x="82" y="244" class="small">Torrent metadata or info hash (BTIH / SHA-256)</text>
+
+  <!-- Client boundary -->
+  <rect x="390" y="120" width="760" height="810" rx="20" class="client"/>
+  <text x="420" y="158" class="section">BitTorrent Client</text>
+  <text x="420" y="181" class="small">Coordinates discovery, connections, scheduling, transfer, verification, and upload</text>
+
+  <!-- metadata -->
+  <rect x="430" y="210" width="300" height="145" rx="12" class="meta"/>
+  <text x="452" y="240" class="h">1. Metadata &amp; Torrent Parser</text>
+  <text x="452" y="266" class="t">• Bencode decoder</text>
+  <text x="452" y="288" class="t">• File names, lengths, piece size</text>
+  <text x="452" y="310" class="t">• Piece hashes / file tree</text>
+  <text x="452" y="334" class="small">Info hash identifies the torrent metadata</text>
+
+  <rect x="790" y="210" width="315" height="145" rx="12" class="disc"/>
+  <text x="812" y="240" class="h">2. Peer Discovery Manager</text>
+  <text x="812" y="266" class="t">• Tracker announce / scrape</text>
+  <text x="812" y="288" class="t">• DHT (Kademlia) lookup</text>
+  <text x="812" y="310" class="t">• PEX and Local Service Discovery</text>
+  <text x="812" y="334" class="small">Collects candidate peer IPs and ports</text>
+
+  <rect x="430" y="390" width="300" height="150" rx="12" class="disc"/>
+  <text x="452" y="420" class="h">3. Connection &amp; Peer Manager</text>
+  <text x="452" y="446" class="t">• TCP / uTP connections</text>
+  <text x="452" y="468" class="t">• Handshake + info hash check</text>
+  <text x="452" y="490" class="t">• Peer state: interested / choked</text>
+  <text x="452" y="514" class="small">Maintains connections to the swarm</text>
+
+  <rect x="790" y="390" width="315" height="150" rx="12" class="data"/>
+  <text x="812" y="420" class="h">4. Peer Wire Protocol</text>
+  <text x="812" y="446" class="t">• Bitfield + have messages</text>
+  <text x="812" y="468" class="t">• Request / piece / cancel messages</text>
+  <text x="812" y="490" class="t">• Choke / unchoke / interested</text>
+  <text x="812" y="514" class="small">Transfers blocks that make up pieces</text>
+
+  <rect x="430" y="575" width="300" height="150" rx="12" class="data"/>
+  <text x="452" y="605" class="h">5. Piece Scheduler</text>
+  <text x="452" y="631" class="t">• Rarest-first / availability</text>
+  <text x="452" y="653" class="t">• Endgame and request pipelining</text>
+  <text x="452" y="675" class="t">• Selects peer and block requests</text>
+  <text x="452" y="699" class="small">Tracks missing, requested, and received data</text>
+
+  <rect x="790" y="575" width="315" height="150" rx="12" class="data"/>
+  <text x="812" y="605" class="h">6. Verification &amp; Storage</text>
+  <text x="812" y="631" class="t">• Reassemble blocks into pieces</text>
+  <text x="812" y="653" class="t">• Verify SHA-1 / SHA-256 hashes</text>
+  <text x="812" y="675" class="t">• v2 Merkle-tree verification</text>
+  <text x="812" y="699" class="small">Writes valid data; rejects corrupt pieces</text>
+
+  <rect x="575" y="770" width="385" height="115" rx="12" class="soft"/>
+  <text x="597" y="800" class="h">7. Upload / Seeding Manager</text>
+  <text x="597" y="826" class="t">Uploads verified blocks; applies choking policy</text>
+  <text x="597" y="848" class="t">Tit-for-tat + optimistic unchoking</text>
+  <text x="597" y="870" class="small">When all pieces are complete, client can seed</text>
+
+  <!-- outside services -->
+  <rect x="60" y="390" width="280" height="125" rx="14" class="disc"/>
+  <text x="82" y="420" class="h">Tracker</text>
+  <text x="82" y="446" class="t">Announce → peer list</text>
+  <text x="82" y="468" class="t">Reports uploaded / downloaded / left</text>
+  <text x="82" y="493" class="small">Discovery service; does not carry file data</text>
+
+  <rect x="60" y="565" width="280" height="125" rx="14" class="disc"/>
+  <text x="82" y="595" class="h">DHT Network</text>
+  <text x="82" y="621" class="t">Distributed peer lookup by info hash</text>
+  <text x="82" y="643" class="t">Kademlia-style routing</text>
+  <text x="82" y="668" class="small">No central tracker required</text>
+
+  <rect x="60" y="740" width="280" height="125" rx="14" class="disc"/>
+  <text x="82" y="770" class="h">Other discovery paths</text>
+  <text x="82" y="796" class="t">PEX: peers share peer addresses</text>
+  <text x="82" y="818" class="t">LSD: discover peers on local network</text>
+  <text x="82" y="843" class="small">Typically exchanged with connected peers / LAN</text>
+
+  <!-- swarm peers -->
+  <rect x="1240" y="180" width="300" height="650" rx="18" class="soft"/>
+  <text x="1270" y="215" class="section">BitTorrent Swarm</text>
+  <text x="1270" y="240" class="small">Peers participating in the same torrent</text>
+  <rect x="1270" y="275" width="240" height="105" rx="12" class="data"/>
+  <text x="1292" y="305" class="h">Seeder</text>
+  <text x="1292" y="331" class="t">Has all pieces; uploads data</text>
+  <text x="1292" y="354" class="small">Can serve any requested piece</text>
+  <rect x="1270" y="415" width="240" height="105" rx="12" class="meta"/>
+  <text x="1292" y="445" class="h">Leecher / Downloading peer</text>
+  <text x="1292" y="471" class="t">Has some pieces; downloads more</text>
+  <text x="1292" y="494" class="small">Can upload pieces already received</text>
+  <rect x="1270" y="555" width="240" height="105" rx="12" class="node"/>
+  <text x="1292" y="585" class="h">Peer connections</text>
+  <text x="1292" y="611" class="t">Handshake, bitfield, requests</text>
+  <text x="1292" y="634" class="small">Peers form the swarm together</text>
+  <rect x="1270" y="695" width="240" height="95" rx="12" class="soft"/>
+  <text x="1292" y="725" class="h">Pieces &amp; blocks</text>
+  <text x="1292" y="751" class="t">Pieces contain smaller blocks</text>
+  <text x="1292" y="774" class="small">Downloaded in parallel from peers</text>
+
+  <!-- arrows -->
+  <path d="M340 205 H385 V260 H430" class="orange"/>
+  <text x="350" y="193" class="label">.torrent / magnet</text>
+  <path d="M730 280 H790" class="orange"/><text x="742" y="268" class="label">info hash</text>
+  <path d="M340 450 H390 V460 H430" class="dashed"/>
+  <text x="348" y="438" class="label">announce</text>
+  <path d="M340 625 H385 V320 H790" class="dashed"/>
+  <text x="348" y="612" class="label">DHT lookup</text>
+  <path d="M340 800 H405 V530 H790" class="dashed"/>
+  <text x="348" y="788" class="label">PEX / LSD</text>
+  <path d="M940 355 V390" class="line"/><text x="950" y="376" class="label">peer candidates</text>
+  <path d="M730 465 H790" class="line"/><text x="738" y="453" class="label">connections</text>
+  <path d="M940 540 V575" class="green"/><text x="950" y="562" class="label">received blocks</text>
+  <path d="M580 540 V575" class="line"/><text x="590" y="560" class="label">availability</text>
+  <path d="M730 650 H790" class="green"/><text x="738" y="638" class="label">requested blocks</text>
+  <path d="M947 725 V770" class="green"/><text x="960" y="750" class="label">verified pieces</text>
+  <path d="M960 827 H1190 V327 H1270" class="green"/><text x="1055" y="815" class="label">upload / seed</text>
+  <path d="M1270 465 H1190 V465 H1105" class="green"/><text x="1130" y="453" class="label">piece data</text>
+  <path d="M1105 490 H1190 V605 H1270" class="line"/><text x="1120" y="585" class="label">peer protocol</text>
+  <path d="M1270 605 H1180 V465 H1105" class="dashed"/>
+
+  <!-- footer legend -->
+  <rect x="60" y="970" width="1480" height="105" rx="14" fill="#fff" stroke="#d6dde7"/>
+  <text x="85" y="1002" class="h">Legend</text>
+  <path d="M165 998 H235" class="line"/><text x="247" y="1003" class="t">Control / protocol messages</text>
+  <path d="M475 998 H545" class="green"/><text x="557" y="1003" class="t">File data / piece transfer</text>
+  <path d="M790 998 H860" class="dashed"/><text x="872" y="1003" class="t">Peer discovery</text>
+  <path d="M1070 998 H1140" class="orange"/><text x="1152" y="1003" class="t">Torrent metadata / identifiers</text>
+  <text x="85" y="1043" class="small">Conceptual architecture: exact modules and transport choices vary by client. Trackers and DHT discover peers; peer-wire connections carry file data.</text>
+</svg>
