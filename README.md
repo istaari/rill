@@ -6,7 +6,7 @@
 
 Rill is a BitTorrent client for Android. It uses Java 17 and [libtorrent4j](https://github.com/aldenml/libtorrent4j) to access the native [libtorrent](https://github.com/arvidn/libtorrent) engine through JNI.
 
-**[Download APK](https://github.com/istaari/rill/actions/workflows/android.yml)**
+**[Download APK](https://github.com/istaari/rill/releases/latest/download/Rill-debug.apk)**
 
 Debug APKs are uploaded by successful workflow runs triggered by version tags. Open the relevant tagged run and download its `Rill-…-debug.apk` artifact. GitHub may require you to sign in, and workflow artifacts can expire. To make your own copy, [build from source](#build-and-test).
 
