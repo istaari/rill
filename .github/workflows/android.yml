@@ -69,7 +69,7 @@ jobs:
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
           tag="${GITHUB_REF_NAME//[^a-zA-Z0-9._-]/_}"
-          output="$RUNNER_TEMP/Rill-${tag:0:100}-debug.apk"
+          output="$RUNNER_TEMP/Rill-debug.apk"
           cp "$apk" "$output"
           echo "path=$output" >> "$GITHUB_OUTPUT"
 
