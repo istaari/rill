@@ -80,7 +80,7 @@ Rill keeps transfer data in private app storage with `allowBackup="false"` and c
 ### Requirements
 
 - **JDK 25** (Gradle `9.3.0` wrapper and AGP `9.0.0`; compiles to Java 21 bytecode for `minSdk 26`).
-- **Android SDK Platform 37** (`compileSdk 37`, `targetSdk 36`).
+- **Android SDK Platform 36** (`compileSdk 36`, `targetSdk 36`).
 - **Android SDK Build Tools 36.0.0**.
 - **Android 8.0 (API 26) or later** to install and run the app.
 

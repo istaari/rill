@@ -10,7 +10,7 @@ Rill splits its codebase into a thin Android shell and a pure-Java BitTorrent co
 | --- | --- | --- |
 | Application ID | `dev.rill.client` | `app/build.gradle` |
 | Minimum Android SDK | API 26 (Android 8.0) | `app/build.gradle` |
-| Target and Compile SDK | Target API 36 (Android 16), Compile API 37 | `app/build.gradle` |
+| Target and Compile SDK | API 36 (Android 16) | `app/build.gradle` |
 | Gradle and AGP | Gradle `9.3.0` and Android Gradle Plugin (AGP) `9.0.0` | `gradle-wrapper.properties`, `build.gradle` |
 | Java Toolchain and Bytecode | JDK 25 toolchain, Java 21 bytecode | `app/build.gradle` |
 | Native Engine Wrapper | `org.libtorrent4j:libtorrent4j:2.1.0-39` (`useLegacyPackaging = false`) | `app/build.gradle` |

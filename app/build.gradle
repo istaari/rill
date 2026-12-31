@@ -11,9 +11,20 @@ java {
     }
 }
 
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.isFile()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def sdkDirPath = localProps.getProperty('sdk.dir') ?: System.getenv('ANDROID_HOME')
+def sdkDir = sdkDirPath ? file(sdkDirPath) : null
+def resolvedCompileSdk = (sdkDir != null
+        && !new File(sdkDir, 'platforms/android-36').isDirectory()
+        && new File(sdkDir, 'platforms/android-37.0').isDirectory()) ? 37 : 36
+
 android {
     namespace 'dev.rill.client'
-    compileSdk 37
+    compileSdk resolvedCompileSdk
     buildToolsVersion '36.0.0'
     defaultConfig {
         applicationId 'dev.rill.client'

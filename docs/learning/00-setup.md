@@ -9,7 +9,7 @@ Install the tools below before running any Gradle or test command. Gradle `9.3.0
 | Tool | Required Version | Purpose |
 | --- | --- | --- |
 | Java Development Kit (JDK) | 25 (Temurin 25 in CI) | Run Gradle and compile Java 21 bytecode |
-| Android Software Development Kit (SDK) Platform | API 37 (`platforms;android-37`) | Compile against Android SDK 37 |
+| Android Software Development Kit (SDK) Platform | API 36 (`platforms;android-36`) | Compile and target Android 16 |
 | Android SDK Build Tools | `36.0.0` (`build-tools;36.0.0`) | Package and verify Android Package (APK) |
 | Android Debug Bridge (`adb`) | Any recent SDK Platform Tools | Optional: install and launch on device |
 | Linux `x86_64` shell tools | `curl`, `sha256sum`, `unzip` | Optional: host loopback test only |
@@ -25,10 +25,10 @@ export JAVA_HOME="/path/to/jdk-25"
 export ANDROID_HOME="/path/to/android-sdk"
 ```
 
-2. Install Android SDK Platform 37 and Build Tools `36.0.0` using `sdkmanager`.
+2. Install Android SDK Platform 36 and Build Tools `36.0.0` using `sdkmanager`.
 
 ```sh
-"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;36.0.0"
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
 ```
 
 3. Run formatting, static analysis, Android lint, Java Virtual Machine (JVM) unit tests, and build the debug APK.

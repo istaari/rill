@@ -27,7 +27,7 @@ jobs:
       - name: Install the Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-37" "build-tools;36.0.0"
+            "platforms;android-36" "build-tools;36.0.0"
 
       - name: Run static analysis, lint, and unit tests
         run: ./gradlew --continue spotlessCheck :app:checkstyleMain :app:checkstyleTest :app:spotbugsDebug :app:lintDebug :app:testDebugUnitTest

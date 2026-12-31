@@ -16,7 +16,7 @@ The repository contains one `:app` Gradle module, static analysis configurations
 .
 ├── .github/workflows/android.yml   # Continuous Integration (CI): lint, static analysis, unit, loopback, emulator, release
 ├── app/
-│   ├── build.gradle                # AGP 9.0.0, JDK 25 toolchain (Java 21 bytecode), compileSdk 37, targetSdk 36
+│   ├── build.gradle                # AGP 9.0.0, JDK 25 toolchain (Java 21 bytecode), compileSdk 36, targetSdk 36
 │   ├── proguard-rules.pro          # R8 keep rules for Rill entry points and libtorrent4j SWIG callbacks
 │   └── src/
 │       ├── main/
