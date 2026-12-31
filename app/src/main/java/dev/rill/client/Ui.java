@@ -42,6 +42,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import java.util.Arrays;
 
+/** Edge-to-edge Material 3 activity base with theme tokens and programmatic view builders. */
 abstract class Ui extends AppCompatActivity {
   private static final int MAX_CONTENT_WIDTH_DP = 680;
   private static final int TRACE_SAMPLES = 45;
@@ -84,6 +85,7 @@ abstract class Ui extends AppCompatActivity {
         .setAppearanceLightNavigationBars(light);
   }
 
+  /** Centers {@code content} within {@code MAX_CONTENT_WIDTH_DP} and applies system bar insets. */
   void install(View content) {
     FrameLayout outer = new FrameLayout(this);
     outer.setBackgroundColor(paper);

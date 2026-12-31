@@ -40,14 +40,17 @@ public final class Rill extends Application implements Engine.Listener {
   private static final int KIB_TO_BYTES = 1024;
   private static final int WAKE_COALESCE_MS = 25;
 
+  /** UI observer notified on the main thread whenever the transfer list snapshot updates. */
   interface Observer {
     void render(List<Transfer> list);
   }
 
+  /** Serialized operation executed against the {@link Engine} on the coordinator thread. */
   interface Command {
     void apply(Engine engine) throws IOException;
   }
 
+  /** Callback invoked on the main thread when a magnet or {@code .torrent} preview is ready. */
   interface Preview {
     void ready(Transfer draft, byte[] metadata);
   }
@@ -122,6 +125,9 @@ public final class Rill extends Application implements Engine.Listener {
     }
   }
 
+  /**
+   * Registers {@code next} to receive transfer snapshots and immediately delivers the latest one.
+   */
   void observe(Observer next) {
     observer = next;
     if (next != null && latest != null) {
@@ -129,28 +135,34 @@ public final class Rill extends Application implements Engine.Listener {
     }
   }
 
+  /** Unregisters {@code old} if it is still the active observer. */
   void forget(Observer old) {
     if (observer == old) {
       observer = null;
     }
   }
 
+  /** Returns {@code true} while {@link TransferService} is bound and active. */
   boolean running() {
     return service != null;
   }
 
+  /** Returns {@code true} if {@code id} is currently being exported to a SAF folder. */
   boolean exporting(String id) {
     return id.equals(exporting);
   }
 
+  /** Returns the current SAF export progress percentage ({@code 0..100}). */
   int exportPercent() {
     return percent;
   }
 
+  /** Signals any in-flight SAF folder export to cancel at the next progress check. */
   void cancelCopy() {
     cancelled = true;
   }
 
+  /** Starts {@link TransferService} in the foreground if not already running. */
   void launch() {
     if (running()) {
       return;
@@ -162,6 +174,7 @@ public final class Rill extends Application implements Engine.Listener {
     }
   }
 
+  /** Enqueues {@code command} on the coordinator thread and optionally starts the service. */
   void command(boolean start, Command command) {
     long token = revision.incrementAndGet();
     worker.execute(
@@ -181,6 +194,7 @@ public final class Rill extends Application implements Engine.Listener {
     }
   }
 
+  /** Attaches {@code current} to the coordinator and starts the 1-second tick loop. */
   void connect(TransferService current, boolean pause) {
     service = current;
     if (ticker != null) {
@@ -205,6 +219,7 @@ public final class Rill extends Application implements Engine.Listener {
             TimeUnit.SECONDS);
   }
 
+  /** Detaches {@code old}, stops the tick loop, and closes the native session if idle. */
   void disconnect(TransferService old) {
     if (service != old) {
       return;
@@ -228,6 +243,7 @@ public final class Rill extends Application implements Engine.Listener {
         });
   }
 
+  /** Coalesces bursts of native alerts into a scheduled coordinator cycle. */
   @Override
   public void wake() {
     // Coalesce bursts of native alerts. The one-second ticker remains the fallback.
@@ -314,6 +330,9 @@ public final class Rill extends Application implements Engine.Listener {
         });
   }
 
+  /**
+   * Parses a magnet link or {@code .torrent} content URI off the main thread for file selection.
+   */
   void preview(String link, Uri uri, Preview callback) {
     io.execute(
         () -> {
@@ -359,6 +378,9 @@ public final class Rill extends Application implements Engine.Listener {
         });
   }
 
+  /**
+   * Exports completed transfer {@code id} into the SAF {@code tree} on the background I/O thread.
+   */
   void export(String id, Uri tree) {
     if (exporting != null) {
       message("A copy is already in progress.");
@@ -405,6 +427,7 @@ public final class Rill extends Application implements Engine.Listener {
         });
   }
 
+  /** Converts an exception or {@link LinkageError} into a concise user-facing error message. */
   static String reason(Throwable e) {
     if (e instanceof LinkageError) {
       return "Could not load the native torrent library on this device.";
@@ -413,11 +436,13 @@ public final class Rill extends Application implements Engine.Listener {
     return text.isEmpty() ? "Could not complete that action." : text;
   }
 
+  /** Posts a toast message to the main thread. */
   @Override
   public void message(String text) {
     main.post(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
   }
 
+  /** Posts a completion notification for {@code t} on the main thread. */
   @Override
   public void finished(Transfer t) {
     main.post(() -> TransferService.completed(this, t));

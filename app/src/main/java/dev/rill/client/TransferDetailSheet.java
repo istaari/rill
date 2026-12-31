@@ -24,6 +24,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator;
 import java.io.File;
 import java.io.IOException;
 
+/** Bottom sheet displaying live transfer stats, file progress, export, and removal actions. */
 final class TransferDetailSheet {
   final BottomSheetDialog dialog;
   private final Panels panels;
@@ -40,6 +41,7 @@ final class TransferDetailSheet {
   private final FilesAdapter files;
   private Transfer current;
 
+  /** Creates and displays the detail bottom sheet for {@code t}. */
   TransferDetailSheet(Panels panels, Transfer t) {
     this.panels = panels;
     this.current = t;
@@ -106,6 +108,7 @@ final class TransferDetailSheet {
     bind(t);
   }
 
+  /** Binds the latest {@link Transfer} snapshot to the detail sheet views and file list. */
   void bind(Transfer t) {
     current = t;
     name.setText(t.title);

@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
+/** Bottom sheet for configuring Wi-Fi, seeding, security shield, slot, and rate preferences. */
 final class SettingsSheet {
   private static final int MAX_SLOTS = 10;
   private static final int MAX_RATE_KIB = 2_097_151;
@@ -22,6 +23,7 @@ final class SettingsSheet {
 
   private SettingsSheet() {}
 
+  /** Displays the settings bottom sheet bound to shared preferences. */
   static void show(Panels panels) {
     LinearLayout body = panels.stack();
     MaterialSwitch wifi =

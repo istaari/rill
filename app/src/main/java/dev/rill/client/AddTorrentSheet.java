@@ -10,11 +10,13 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputLayout;
 
+/** Bottom sheet for pasting magnet links or opening a local {@code .torrent} file. */
 final class AddTorrentSheet {
   private static final int MAX_MAGNET_LENGTH = 16000;
 
   private AddTorrentSheet() {}
 
+  /** Displays the add-torrent bottom sheet pre-filled with {@code initial}. */
   static void show(Panels panels, String initial) {
     LinearLayout body = panels.stack();
     panels.gap(body, 8);

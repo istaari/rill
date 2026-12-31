@@ -31,6 +31,10 @@ final class SessionConfig {
 
   private SessionConfig() {}
 
+  /**
+   * Builds a mobile-tuned {@link SettingsPack}. When {@code local} is {@code true}, binds to
+   * loopback and disables DHT for isolated tests.
+   */
   static SettingsPack create(boolean local) {
     SettingsPack cfg = new SettingsPack();
     cfg.setString(

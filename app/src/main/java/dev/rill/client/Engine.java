@@ -17,12 +17,18 @@ import org.libtorrent4j.TorrentStatus;
 
 /** Serialized transfer coordinator. No Android dependencies. */
 final class Engine implements AutoCloseable {
+  /** Coordinator callbacks for user messages, completion notices, and alert wake-ups. */
   interface Listener {
+    /** Delivers a status or error message to the UI. */
     void message(String text);
 
+    /** Notifies the host that {@code t} has finished downloading. */
     void finished(Transfer t);
 
-    // Called on the libtorrent thread. Schedule work without calling back into the session.
+    /**
+     * Wakes the coordinator when native alerts arrive. Called on the libtorrent thread; schedule
+     * work without calling back into the session.
+     */
     default void wake() {}
   }
 
@@ -42,6 +48,7 @@ final class Engine implements AutoCloseable {
   boolean malwareShield = true;
   String inspecting;
 
+  /** Loads persisted transfers from {@code store} and reports any unreadable job warnings. */
   Engine(Store store, Listener listener, boolean local) throws IOException {
     this.store = store;
     this.listener = listener;
@@ -55,6 +62,7 @@ final class Engine implements AutoCloseable {
     }
   }
 
+  /** Rejects {@code item} if a transfer with the same v1 or v2 info hash already exists. */
   void check(Transfer item) throws IOException {
     for (Transfer t : jobs.values()) {
       if (t != item && item.matches(t)) {
@@ -63,6 +71,9 @@ final class Engine implements AutoCloseable {
     }
   }
 
+  /**
+   * Persists and activates a new transfer from {@code draft} and optional {@code .torrent} bytes.
+   */
   void add(Transfer draft, byte[] metadata) throws IOException {
     check(draft);
     Transfer t = draft.copy();
@@ -78,6 +89,7 @@ final class Engine implements AutoCloseable {
     jobs.put(t.id, t);
   }
 
+  /** Returns the transfer for {@code id}, or throws if it has been removed. */
   Transfer require(String id) throws IOException {
     Transfer t = jobs.get(id);
     if (t == null) {
@@ -86,6 +98,7 @@ final class Engine implements AutoCloseable {
     return t;
   }
 
+  /** Marks {@code t} as active or paused and persists its state. */
   void run(Transfer t, boolean start) throws IOException {
     if (start && t.waiting()) {
       throw new IOException("Choose files first.");
@@ -96,6 +109,7 @@ final class Engine implements AutoCloseable {
     store.save(t);
   }
 
+  /** Starts or pauses all eligible transfers in the queue. */
   void all(boolean start) throws IOException {
     for (Transfer t : jobs.values()) {
       if (start && (t.waiting() || t.complete || !t.error.isEmpty())) {
@@ -107,6 +121,7 @@ final class Engine implements AutoCloseable {
     }
   }
 
+  /** Detaches {@code t} and restarts it with a full piece recheck. */
   void recheck(Transfer t) throws IOException {
     detach(t);
     t.verify = true;
@@ -117,10 +132,14 @@ final class Engine implements AutoCloseable {
     run(t, true);
   }
 
+  /**
+   * Applies a file selection and sequential flag to {@code t}, preserving {@code allowRiskyFiles}.
+   */
   void choose(Transfer t, BitSet selected, boolean sequential) throws IOException {
     choose(t, selected, sequential, t.allowRiskyFiles);
   }
 
+  /** Applies a file selection, sequential mode, and risky-file override, then starts {@code t}. */
   void choose(Transfer t, BitSet selected, boolean sequential, boolean allowRiskyFiles)
       throws IOException {
     t.copy().select(selected);
@@ -133,6 +152,7 @@ final class Engine implements AutoCloseable {
     run(t, true);
   }
 
+  /** Forces an immediate tracker and (for public torrents) DHT reannounce for {@code t}. */
   void reannounce(Transfer t) throws IOException {
     TorrentHandle h = handle(t);
     if (h == null || !h.isValid()) {
@@ -145,6 +165,7 @@ final class Engine implements AutoCloseable {
     listener.message("Requested fresh peers.");
   }
 
+  /** Detaches {@code t} and deletes its metadata, resume state, and downloaded files. */
   void remove(Transfer t) throws IOException {
     boolean keepSiblings = false;
     if (session != null) {
@@ -166,6 +187,7 @@ final class Engine implements AutoCloseable {
     jobs.remove(t.id);
   }
 
+  /** Returns {@code true} if at least one transfer is currently active. */
   boolean hasWork() {
     for (Transfer t : jobs.values()) {
       if (t.active) {
@@ -175,6 +197,7 @@ final class Engine implements AutoCloseable {
     return false;
   }
 
+  /** Returns an unmodifiable, newest-first list of detached {@link Transfer} snapshots. */
   List<Transfer> snapshots() {
     List<Transfer> list = new ArrayList<>();
     for (Transfer t : jobs.values()) {
@@ -184,16 +207,19 @@ final class Engine implements AutoCloseable {
     return Collections.unmodifiableList(list);
   }
 
+  /** Returns the native {@link TorrentHandle} for {@code t}, or {@code null}. */
   TorrentHandle handle(Transfer t) {
     return session == null ? null : session.handle(t);
   }
 
+  /** Detaches {@code t} from the active native session, if one is running. */
   void detach(Transfer t) throws IOException {
     if (session != null) {
       session.detach(t);
     }
   }
 
+  /** Marks {@code t} as failed with a sanitized error message and persists the state. */
   void fail(Transfer t, Throwable error) {
     t.active = false;
     t.idle("Error");
@@ -208,7 +234,10 @@ final class Engine implements AutoCloseable {
     }
   }
 
-  /** A non-null reason prevents all native network sessions. */
+  /**
+   * Advances active transfers, enforces slot and rate limits, and checkpoints state. A non-null
+   * {@code blocked} reason prevents all native network sessions.
+   */
   void tick(String blocked) throws IOException {
     if (blocked != null || !hasWork()) {
       close();
@@ -384,6 +413,7 @@ final class Engine implements AutoCloseable {
     }
   }
 
+  /** Closes the native session and marks active transfers as queued. */
   @Override
   public void close() throws IOException {
     if (session == null) {

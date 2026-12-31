@@ -14,6 +14,7 @@ final class Transfer {
   static final int MAX_FILES = 20_000;
   private static final int MAX_CLEAN_LENGTH = 240;
 
+  /** Metadata and path-based security assessment for a single non-padding torrent file. */
   static final class Part {
     final String path;
     final int index;
@@ -27,6 +28,7 @@ final class Transfer {
       this.security = FileSecurity.assessPath(path);
     }
 
+    /** Returns the filename without any parent directory prefix. */
     String name() {
       return path.substring(path.lastIndexOf('/') + 1);
     }
@@ -61,6 +63,7 @@ final class Transfer {
   int seeds;
   long[] progress;
 
+  /** Returns a deep-enough detached copy safe for UI rendering off the worker thread. */
   Transfer copy() {
     Transfer t = new Transfer();
     t.id = id;
@@ -94,18 +97,22 @@ final class Transfer {
     return t;
   }
 
+  /** Returns {@code true} if {@code t} shares a non-empty v1 or v2 info hash. */
   boolean matches(Transfer t) {
     return !v1.isEmpty() && v1.equals(t.v1) || !v2.isEmpty() && v2.equals(t.v2);
   }
 
+  /** Returns the primary hex info hash (v1 preferred, otherwise v2). */
   String hash() {
     return v1.isEmpty() ? v2 : v1;
   }
 
+  /** Returns {@code true} when metadata is ready and the user must choose files before starting. */
   boolean waiting() {
     return choose && !parts.isEmpty();
   }
 
+  /** Counts parts flagged as blocked by path or post-download magic-byte inspection. */
   int blockedCount() {
     int n = 0;
     for (Part p : parts) {
@@ -116,6 +123,7 @@ final class Transfer {
     return n;
   }
 
+  /** Counts parts flagged with a suspicious file extension. */
   int suspiciousCount() {
     int n = 0;
     for (Part p : parts) {
@@ -126,14 +134,17 @@ final class Transfer {
     return n;
   }
 
+  /** Returns {@code true} if any part is blocked or suspicious. */
   boolean hasRiskyFiles() {
     return blockedCount() > 0 || suspiciousCount() > 0;
   }
 
+  /** Returns {@code true} if part {@code index} failed post-download content verification. */
   boolean isContentBlocked(int index) {
     return contentBlocked.contains(index);
   }
 
+  /** Returns the human-readable status label for the current transfer state. */
   String status() {
     if (!error.isEmpty()) {
       return "Error";
@@ -147,6 +158,7 @@ final class Transfer {
     return complete ? "Complete" : "Paused";
   }
 
+  /** Zeroes live transfer rates and peer counts and updates the current phase label. */
   void idle(String reason) {
     down = 0;
     up = 0;
@@ -155,6 +167,7 @@ final class Transfer {
     phase = reason;
   }
 
+  /** Applies a validated file selection, resetting completion state if the selection changed. */
   void select(BitSet input) {
     BitSet valid = new BitSet();
     long bytes = 0;
@@ -175,6 +188,7 @@ final class Transfer {
     total = bytes;
   }
 
+  /** Returns completion percentage ({@code 0..99} while downloading, {@code 100} when complete). */
   int percent() {
     if (complete) {
       return 100;
@@ -182,6 +196,7 @@ final class Transfer {
     return total == 0 ? 0 : Math.min(99, (int) (100d * done / total));
   }
 
+  /** Returns a formatted ETA string, or {@code "—"} when inactive or complete. */
   String eta() {
     if (down < 1 || done >= total) {
       return "—";
@@ -199,6 +214,7 @@ final class Transfer {
     return mins / 1440 + " d " + mins / 60 % 24 + " h";
   }
 
+  /** Formats a byte count using binary IEC units ({@code B}, {@code KiB}, {@code MiB}, ...). */
   static String bytes(long value) {
     String[] units = {"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"};
     int i = 0;
@@ -210,10 +226,12 @@ final class Transfer {
     return String.format(Locale.US, i == 0 || n >= 100 ? "%.0f %s" : "%.1f %s", n, units[i]);
   }
 
+  /** Formats a byte-per-second transfer rate using binary IEC units. */
   static String rate(long value) {
     return bytes(value) + "/s";
   }
 
+  /** Strips control, invisible format, and directional override characters and truncates text. */
   static String clean(String s) {
     if (s == null) {
       return "";

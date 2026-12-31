@@ -15,15 +15,24 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
+/** Exports completed transfer files to a user-selected SAF document tree. */
 final class Exporter {
   private static final int BUFFER_SIZE = 128 * 1024;
 
+  /** Callback for reporting export progress and handling cancellation. */
   interface Progress {
+    /**
+     * Reports export progress.
+     *
+     * @param percent completion percentage in the range {@code 0..100}
+     * @throws InterruptedIOException if the export has been cancelled
+     */
     void report(int percent) throws InterruptedIOException;
   }
 
   private Exporter() {}
 
+  /** Returns the MIME type for {@code name}, or {@code application/octet-stream} if unknown. */
   static String mime(String name) {
     int dot = name.lastIndexOf('.');
     String type =
@@ -34,6 +43,7 @@ final class Exporter {
     return type == null ? "application/octet-stream" : type;
   }
 
+  /** Sanitizes {@code name} and creates a new document or directory under {@code parent}. */
   private static Uri create(ContentResolver cr, Uri parent, String mime, String name)
       throws IOException {
     String safeName = Transfer.clean(name);
@@ -47,7 +57,18 @@ final class Exporter {
     return uri;
   }
 
-  /** Only open newly created provider documents. Never replace a pre-existing file. */
+  /**
+   * Copies selected files of {@code t} from {@code store} into the SAF {@code tree}, removing any
+   * partially written document on failure. Only opens newly created provider documents; never
+   * replaces a pre-existing file.
+   *
+   * @param context context used to access the {@link ContentResolver}
+   * @param store local storage containing the completed source files
+   * @param t transfer whose selected parts should be exported
+   * @param tree destination SAF tree URI
+   * @param progress callback invoked to report progress or cancel the export
+   * @throws IOException if a destination cannot be created or written, or if cancelled
+   */
   static void copy(Context context, Store store, Transfer t, Uri tree, Progress progress)
       throws IOException {
     ContentResolver cr = context.getContentResolver();

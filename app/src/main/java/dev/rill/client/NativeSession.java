@@ -58,7 +58,10 @@ import org.libtorrent4j.swig.torrent_handle;
 import org.libtorrent4j.swig.torrent_paused_alert;
 import org.libtorrent4j.swig.torrent_removed_alert;
 
-/** All session calls and borrowed alert pointers stay on a single worker. */
+/**
+ * Native {@code libtorrent4j} session wrapper. All session calls and borrowed alert pointers stay
+ * on a single worker.
+ */
 final class NativeSession implements AutoCloseable {
   private static final int MAX_TRACKERS_PARALLEL = 32;
   private static final int AWAIT_TIMEOUT_MS = 1800;
@@ -87,6 +90,7 @@ final class NativeSession implements AutoCloseable {
   private int down = -1;
   private int up = -1;
 
+  /** Creates and starts a native session, restoring cached DHT contacts for non-local runs. */
   NativeSession(Store store, boolean local, Engine.Listener listener) {
     this.store = store;
     SettingsPack cfg = SessionConfig.create(local);
@@ -115,6 +119,9 @@ final class NativeSession implements AutoCloseable {
     lib.resume();
   }
 
+  /**
+   * Enables parallel tracker tier announces unless a transfer is private or exceeds 32 trackers.
+   */
   void trackerPolicy(Set<Transfer> wanted) {
     // This switch is session-wide. Preserve normal failover for private and very large lists.
     boolean parallel = true;
@@ -134,6 +141,7 @@ final class NativeSession implements AutoCloseable {
     parallelTiers = parallel;
   }
 
+  /** Periodically persists DHT routing contacts to disk. */
   void checkpointDht() {
     if (dht == null || System.nanoTime() - nextDhtSave < 0) {
       return;
@@ -142,6 +150,7 @@ final class NativeSession implements AutoCloseable {
     nextDhtSave = System.nanoTime() + TimeUnit.MINUTES.toNanos(DHT_CHECKPOINT_MINUTES);
   }
 
+  /** Triggers a periodic DHT announce for peerless, non-private, incomplete transfers. */
   // A magnet can start before the DHT is up. Retry only while no peers are connected.
   void lookForPeers(Transfer t, TorrentHandle h) {
     if (dht == null || t.privateTorrent || t.complete || t.peers > 0) {
@@ -158,10 +167,12 @@ final class NativeSession implements AutoCloseable {
     }
   }
 
+  /** Marks {@code t} as having completed initial metadata resolution. */
   void metadataReady(Transfer t) {
     resolving.remove(t);
   }
 
+  /** Applies download and upload rate limits in bytes per second ({@code 0} = unlimited). */
   void limits(int download, int upload) {
     if (download == down && upload == up) {
       return;
@@ -191,6 +202,7 @@ final class NativeSession implements AutoCloseable {
     }
   }
 
+  /** Parses and validates a magnet URI into a draft {@link Transfer}. */
   static Transfer magnet(String text) throws IOException {
     String link = text.trim();
     if (!link.regionMatches(true, 0, "magnet:?", 0, MAGNET_PREFIX_LEN)
@@ -227,6 +239,7 @@ final class NativeSession implements AutoCloseable {
     return p;
   }
 
+  /** Reads a {@code .torrent} file and returns a populated draft {@link Transfer}. */
   static Transfer inspect(File file) throws IOException {
     AddTorrentParams p = load(file);
     Transfer t = new Transfer();
@@ -235,6 +248,16 @@ final class NativeSession implements AutoCloseable {
     return t;
   }
 
+  /**
+   * Populates {@code t} from {@code info}, validating paths, sizes, and file security.
+   *
+   * @param t target transfer to populate
+   * @param info parsed torrent metadata
+   * @param blockRisky whether to filter out blocked files unless explicitly allowed
+   * @param allowEmptySelection if {@code true}, permits an empty selection when all files are
+   *     blocked
+   * @throws IOException if metadata is invalid, contains unsafe paths, or has no selectable files
+   */
   static void catalog(Transfer t, TorrentInfo info, boolean blockRisky, boolean allowEmptySelection)
       throws IOException {
     if (info == null || !info.isValid()) {
@@ -332,6 +355,7 @@ final class NativeSession implements AutoCloseable {
     return t.magnet.isEmpty() ? load(store.input(t)) : AddTorrentParams.parseMagnetUri(t.magnet);
   }
 
+  /** Builds the per-file priority array matching {@code t.selected}. */
   static Priority[] priorities(Transfer t) {
     Priority[] a = Priority.array(Priority.IGNORE, t.count);
     for (Transfer.Part p : t.parts) {
@@ -342,6 +366,7 @@ final class NativeSession implements AutoCloseable {
     return a;
   }
 
+  /** Attaches {@code t} to the native session using resume data or original metadata. */
   TorrentHandle attach(Transfer t) throws IOException {
     AddTorrentParams p = parameters(t);
     Files.createDirectories(store.data(t).toPath());
@@ -388,14 +413,19 @@ final class NativeSession implements AutoCloseable {
     return h;
   }
 
+  /** Returns the active native handle for {@code t}, or {@code null} if detached. */
   TorrentHandle handle(Transfer t) {
     return handles.get(t);
   }
 
+  /** Returns a snapshot of transfers currently attached to the native session. */
   Set<Transfer> attached() {
     return new LinkedHashSet<>(handles.keySet());
   }
 
+  /**
+   * Requests an asynchronous resume-data snapshot for {@code t}, optionally flushing disk cache.
+   */
   void save(Transfer t, boolean flush) {
     TorrentHandle h = handle(t);
     if (h == null || !h.isValid() || (!flush && pending.containsKey(t))) {
@@ -409,7 +439,10 @@ final class NativeSession implements AutoCloseable {
     pending.put(t, pending.getOrDefault(t, 0) + 1);
   }
 
-  /** Consume borrowed pointers before the next call to pop_alerts. */
+  /**
+   * Drains pending native alerts and writes completed resume-data buffers to disk. Consume borrowed
+   * pointers before the next call to {@code pop_alerts}.
+   */
   void drain() throws IOException {
     lib.pop_alerts(events);
     for (alert a : events) {
@@ -470,6 +503,7 @@ final class NativeSession implements AutoCloseable {
     }
   }
 
+  /** Pauses, flushes resume data, and removes {@code t} from the native session. */
   void detach(Transfer t) throws IOException {
     TorrentHandle h = handle(t);
     if (h == null) {
@@ -502,6 +536,7 @@ final class NativeSession implements AutoCloseable {
     }
   }
 
+  /** Pauses, removes {@code t} from the native session, and awaits removal confirmation. */
   boolean removeAndAwait(Transfer t) throws IOException {
     TorrentHandle h = handle(t);
     if (h == null) {
@@ -528,6 +563,7 @@ final class NativeSession implements AutoCloseable {
     }
   }
 
+  /** Pauses the session, saves resume data and DHT state, and frees native resources. */
   @Override
   public void close() throws IOException {
     try {

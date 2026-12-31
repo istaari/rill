@@ -16,6 +16,7 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import java.util.List;
 
+/** Foreground service managing active transfer notifications, wake lock, and Wi-Fi lock. */
 public final class TransferService extends Service {
   private static final int ONGOING_ID = 101;
   private static final int ACCENT_COLOR = 0xFF006A59;
@@ -32,6 +33,7 @@ public final class TransferService extends Service {
   private Rill app;
   private long lastUpdate;
 
+  /** Registers notification channels for ongoing transfers and completed downloads. */
   static void channels(Context c) {
     NotificationManager nm = c.getSystemService(NotificationManager.class);
     nm.createNotificationChannel(
@@ -50,6 +52,7 @@ public final class TransferService extends Service {
         .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE));
   }
 
+  /** Posts a completion notification for {@code t} when notification permission is granted. */
   static void completed(Context c, Transfer t) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -104,6 +107,7 @@ public final class TransferService extends Service {
     return START_NOT_STICKY;
   }
 
+  /** Updates wake/Wi-Fi locks and throttles ongoing foreground notification refreshes. */
   void update(List<Transfer> jobs, boolean permitted, boolean onWifi, int copying) {
     long now = SystemClock.elapsedRealtime();
     boolean needWake = permitted || copying >= 0;
@@ -176,6 +180,7 @@ public final class TransferService extends Service {
     getSystemService(NotificationManager.class).notify(ONGOING_ID, b.build());
   }
 
+  /** Releases locks, removes the foreground notification, and stops the service. */
   void finishIdle() {
     releaseLocks();
     stopForeground(STOP_FOREGROUND_REMOVE);

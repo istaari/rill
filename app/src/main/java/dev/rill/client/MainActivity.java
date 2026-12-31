@@ -33,6 +33,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
+/** Main transfer list activity with live throughput header, search bar, and filter chips. */
 public final class MainActivity extends Panels implements Rill.Observer {
   private static final int FILTER_COUNT = 4;
   private static final String[] FILTER_LABELS = {"All", "Active", "Paused", "Done"};
@@ -374,6 +375,7 @@ public final class MainActivity extends Panels implements Rill.Observer {
     }
   }
 
+  /** Updates live throughput rates, sparklines, filter chip counts, and the active detail sheet. */
   @Override
   public void render(List<Transfer> jobs) {
     if (isDestroyed()) {
@@ -401,6 +403,7 @@ public final class MainActivity extends Panels implements Rill.Observer {
     updateDetail(jobs);
   }
 
+  /** Clears search and filter selections and scrolls back to the top of the transfer list. */
   @Override
   void showAll() {
     if (searchLayout.getVisibility() == View.VISIBLE) {

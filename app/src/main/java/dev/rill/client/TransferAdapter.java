@@ -16,7 +16,9 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import java.util.Objects;
 
+/** {@link ListAdapter} rendering transfer cards with {@link DiffUtil} updates. */
 final class TransferAdapter extends ListAdapter<Transfer, TransferAdapter.CardHolder> {
+  /** Card tap and primary action button callbacks. */
   interface Listener {
     void onCardClick(Transfer t);
 
@@ -193,6 +195,7 @@ final class TransferAdapter extends ListAdapter<Transfer, TransferAdapter.CardHo
     h.card.setOnClickListener(v -> listener.onCardClick(t));
   }
 
+  /** View holder binding a single Material transfer card. */
   static final class CardHolder extends RecyclerView.ViewHolder {
     final MaterialCardView card;
     final TextView title;

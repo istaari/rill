@@ -23,6 +23,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Atomic queue and content storage with path-traversal, symlink, and magic-byte validation before
+ * exposing downloaded files.
+ */
 final class Store {
   private static final int JOB_VERSION = 1;
   private static final int MAX_PATH_CHARS = 4000;
@@ -32,6 +36,7 @@ final class Store {
   private final File queue;
   private final File content;
 
+  /** Initializes {@code queue/} and {@code content/} directories under {@code base}. */
   Store(File base) throws IOException {
     queue = new File(base, "queue");
     content = new File(base, "content");
@@ -39,18 +44,22 @@ final class Store {
     Files.createDirectories(content.toPath());
   }
 
+  /** Returns the content root directory for {@code t}. */
   File data(Transfer t) {
     return new File(content, t.id);
   }
 
+  /** Returns the persisted {@code .torrent} file for {@code t}. */
   File input(Transfer t) {
     return new File(queue, t.id + ".torrent");
   }
 
+  /** Returns the persisted DHT bootstrap node cache file. */
   File dhtNodes() {
     return new File(queue, "dht.nodes");
   }
 
+  /** Returns the persisted fast-resume data file for {@code t}. */
   File resume(Transfer t) {
     return new File(queue, t.id + ".resume");
   }
@@ -59,6 +68,9 @@ final class Store {
     return new File(queue, t.id + ".job");
   }
 
+  /**
+   * Rejects relative paths that are empty, overlong, absolute, or contain traversal/control chars.
+   */
   static void validate(String path) throws IOException {
     if (path.isEmpty()
         || path.length() > MAX_PATH_CHARS
@@ -78,6 +90,10 @@ final class Store {
     }
   }
 
+  /**
+   * Verifies that part {@code p} of completed transfer {@code t} exists, matches size, stays within
+   * the transfer directory without symlinks, and passes magic-byte security checks.
+   */
   File ready(Transfer t, Transfer.Part p) throws IOException {
     validate(p.path);
     File dir = data(t);
@@ -108,6 +124,7 @@ final class Store {
     return file;
   }
 
+  /** Reads a non-empty stream up to {@code max} bytes, throwing if the limit is exceeded. */
   static byte[] bounded(InputStream in, int max) throws IOException {
     if (in == null) {
       throw new IOException("Unable to open the document.");
@@ -149,10 +166,12 @@ final class Store {
     }
   }
 
+  /** Atomically writes {@code data} to {@code f} via a synced temporary file. */
   static void put(File f, byte[] data) throws IOException {
     atomic(f, out -> out.write(data));
   }
 
+  /** Atomically persists the {@code .job} metadata and selection state for {@code t}. */
   void save(Transfer t) throws IOException {
     atomic(
         record(t),
@@ -184,6 +203,7 @@ final class Store {
         });
   }
 
+  /** Loads all persisted {@code .job} records sorted by addition time, collecting load warnings. */
   List<Transfer> load(List<String> warnings) throws IOException {
     File[] files = queue.listFiles((d, s) -> s.endsWith(".job"));
     if (files == null) {
@@ -243,7 +263,10 @@ final class Store {
     return result;
   }
 
-  // Caller releases all native storage and export streams before removal.
+  /**
+   * Deletes all downloaded files, resume data, input metadata, and job record for {@code t}. Caller
+   * must release all native storage and export streams before removal.
+   */
   void delete(Transfer t) throws IOException {
     Path dir = data(t).toPath();
     if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {

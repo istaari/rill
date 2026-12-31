@@ -19,10 +19,12 @@ final class DhtCache {
   private static final long MAX_AGE = TimeUnit.DAYS.toMillis(3);
   private final File file;
 
+  /** Creates a DHT cache backed by {@code file}. */
   DhtCache(File file) {
     this.file = file;
   }
 
+  /** Restores non-stale cached DHT node addresses into {@code target}, stripping node IDs. */
   void restore(session_params target) {
     long age = System.currentTimeMillis() - file.lastModified();
     if (!file.isFile() || age < 0 || age > MAX_AGE) {
@@ -42,6 +44,7 @@ final class DhtCache {
     }
   }
 
+  /** Persists DHT node addresses from {@code snapshot} when non-empty and within size bounds. */
   void save(session_params snapshot) throws IOException {
     dht_state state = snapshot.getDht_state();
     if (state.getNodes().isEmpty() && state.getNodes6().isEmpty()) {
@@ -59,6 +62,7 @@ final class DhtCache {
     }
   }
 
+  /** Best-effort snapshot of the live session's DHT routing contacts to disk. */
   void checkpoint(session lib) {
     session_params snapshot = lib.session_state(session_handle.save_dht_state);
     try {

@@ -15,9 +15,13 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import java.util.BitSet;
 
+/** Bottom sheet for selecting files, sequential mode, and security overrides on a transfer. */
 final class FileSelectionSheet {
   private FileSelectionSheet() {}
 
+  /**
+   * Displays file selection for {@code t}, adding it as a new transfer when {@code adding} is true.
+   */
   static void show(Panels panels, Transfer t, byte[] metadata, boolean adding) {
     if (t.parts.isEmpty()) {
       panels.app.message("Waiting for file information.");

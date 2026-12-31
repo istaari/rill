@@ -15,21 +15,28 @@ import java.util.zip.ZipFile;
 
 /** Pure-Java pre-download and post-download file security analyzer. */
 final class FileSecurity {
+  /** Classification level returned by {@link FileSecurity} checks. */
   enum Risk {
     SAFE,
     SUSPICIOUS,
     BLOCKED
   }
 
+  /** Result of a path or content inspection, including a machine-readable rule ID and message. */
   record Assessment(Risk risk, String ruleId, String reason) {
+    /** Returns a shared {@link Risk#SAFE} assessment. */
     static Assessment safe() {
       return new Assessment(Risk.SAFE, "SAFE", "");
     }
 
+    /** Returns {@code true} if the file should be blocked from auto-selection or opening. */
     boolean isBlocked() {
       return risk == Risk.BLOCKED;
     }
 
+    /**
+     * Returns {@code true} if the file is either {@link Risk#SUSPICIOUS} or {@link Risk#BLOCKED}.
+     */
     boolean isRisky() {
       return risk != Risk.SAFE;
     }
@@ -123,6 +130,9 @@ final class FileSecurity {
 
   private FileSecurity() {}
 
+  /**
+   * Evaluates a torrent entry path for bidi spoofing, double extensions, and dangerous extensions.
+   */
   static Assessment assessPath(String path) {
     if (path == null || path.isEmpty()) {
       return new Assessment(Risk.BLOCKED, "EMPTY_PATH", "Empty file path.");
@@ -167,6 +177,9 @@ final class FileSecurity {
     return Assessment.safe();
   }
 
+  /**
+   * Inspects file header bytes and ZIP entries to detect disguised executables, scripts, or APKs.
+   */
   static Assessment verifyMagicBytes(File file, String path) throws IOException {
     if (file == null || !file.isFile() || file.length() < MIN_MAGIC_BYTES) {
       return Assessment.safe();
@@ -226,12 +239,16 @@ final class FileSecurity {
     return Assessment.safe();
   }
 
+  /** Verifies that {@code bytes} begins with a bencoded dictionary marker ({@code 'd'}). */
   static void validateTorrentBytes(byte[] bytes) throws IOException {
     if (bytes == null || bytes.length == 0 || bytes[0] != 'd') {
       throw new IOException("Invalid .torrent file format.");
     }
   }
 
+  /**
+   * Returns {@code true} if {@code mime} or {@code filename} indicates a blocked executable type.
+   */
   static boolean isBlockedMimeForOpen(String mime, String filename) {
     if (mime != null && BLOCKED_MIME_TYPES.contains(mime.toLowerCase(Locale.ROOT))) {
       return true;
