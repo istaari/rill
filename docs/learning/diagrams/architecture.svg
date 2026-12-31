@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="760" fill="#F8FAFC"/>
+  <text x="600" y="54" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#152C2A">Rill System Architecture</text>
+
+  <!-- Layer Frames -->
+  <g id="frames" font-family="Inter, Arial, sans-serif">
+    <rect x="44" y="80" width="1112" height="158" rx="12" fill="none" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="58" y="102" font-size="13" font-weight="700" fill="#006A59">Android Shell (Main &amp; System Threads)</text>
+
+    <rect x="44" y="294" width="1112" height="158" rx="12" fill="none" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="58" y="316" font-size="13" font-weight="700" fill="#1E40AF">Pure-Java Core (Single Worker Thread)</text>
+
+    <rect x="44" y="518" width="1112" height="180" rx="12" fill="none" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="58" y="540" font-size="13" font-weight="700" fill="#B45309">Native JNI &amp; Private Storage</text>
+  </g>
+
+  <!-- Primary Boxes (12 boxes) -->
+  <g id="boxes" font-family="Inter, Arial, sans-serif" text-anchor="middle">
+    <!-- Layer 1: Android Shell -->
+    <g>
+      <rect x="60" y="132" width="210" height="86" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="165" y="168" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="165" dy="0">MainActivity</tspan>
+        <tspan x="165" dy="20" font-weight="400" fill="#475569">Sheets &amp; Adapter</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="350" y="132" width="210" height="86" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="455" y="168" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="455" dy="0">Rill (App)</tspan>
+        <tspan x="455" dy="20" font-weight="400" fill="#475569">Coordinator</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="640" y="132" width="210" height="86" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="745" y="168" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="745" dy="0">TransferService</tspan>
+        <tspan x="745" dy="20" font-weight="400" fill="#475569">FGS &amp; Locks</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="930" y="132" width="210" height="86" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="1035" y="168" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="1035" dy="0">Exporter</tspan>
+        <tspan x="1035" dy="20" font-weight="400" fill="#475569">SAF &amp; Provider</tspan>
+      </text>
+    </g>
+
+    <!-- Layer 2: Pure-Java Core -->
+    <g>
+      <rect x="60" y="340" width="210" height="86" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="165" y="376" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="165" dy="0">Engine</tspan>
+        <tspan x="165" dy="20" font-weight="400" fill="#475569">Queue &amp; Scheduler</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="350" y="340" width="210" height="86" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="455" y="376" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="455" dy="0">Transfer</tspan>
+        <tspan x="455" dy="20" font-weight="400" fill="#475569">Detached Snapshots</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="640" y="340" width="210" height="86" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="745" y="376" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="745" dy="0">FileSecurity</tspan>
+        <tspan x="745" dy="20" font-weight="400" fill="#475569">Path &amp; Magic Scan</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="930" y="340" width="210" height="86" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="1035" y="376" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="1035" dy="0">Store</tspan>
+        <tspan x="1035" dy="20" font-weight="400" fill="#475569">Atomic Job Files</tspan>
+      </text>
+    </g>
+
+    <!-- Layer 3: Native JNI & Storage -->
+    <g>
+      <rect x="60" y="558" width="210" height="86" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="165" y="594" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="165" dy="0">NativeSession</tspan>
+        <tspan x="165" dy="20" font-weight="400" fill="#475569">&amp; SessionConfig</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="350" y="558" width="210" height="86" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="455" y="594" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="455" dy="0">DhtCache</tspan>
+        <tspan x="455" dy="20" font-weight="400" fill="#475569">Bootstrap Nodes</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="640" y="558" width="210" height="86" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="745" y="594" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="745" dy="0">libtorrent</tspan>
+        <tspan x="745" dy="20" font-weight="400" fill="#475569">Native C++ Engine</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="930" y="558" width="210" height="86" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="1035" y="594" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="1035" dy="0">Private Storage</tspan>
+        <tspan x="1035" dy="20" font-weight="400" fill="#475569">queue/ &amp; content/</tspan>
+      </text>
+    </g>
+  </g>
+
+  <!-- Orthogonal Connectors -->
+  <g id="arrows" fill="none" stroke="#334155" stroke-width="1.75" marker-end="url(#arrow)">
+    <path d="M 270 162 L 350 162"/>
+    <path d="M 350 192 L 270 192"/>
+    <path d="M 560 162 L 640 162"/>
+    <path d="M 640 192 L 560 192"/>
+    <path d="M 455 132 L 455 104 L 1035 104 L 1035 132"/>
+    <path d="M 410 218 L 410 268 L 165 268 L 165 340"/>
+    <path d="M 1035 218 L 1035 340"/>
+    <path d="M 270 383 L 350 383"/>
+    <path d="M 930 383 L 850 383"/>
+    <path d="M 210 426 L 210 464 L 745 464 L 745 426"/>
+    <path d="M 240 426 L 240 486 L 980 486 L 980 426"/>
+    <path d="M 135 426 L 135 558"/>
+    <path d="M 270 601 L 350 601"/>
+    <path d="M 455 558 L 455 508 L 1005 508 L 1005 426"/>
+    <path d="M 165 644 L 165 680 L 745 680 L 745 644"/>
+    <path d="M 1035 426 L 1035 558"/>
+    <path d="M 850 601 L 930 601"/>
+  </g>
+
+  <!-- Arrow Labels in Open Gutters -->
+  <g id="arrow-labels" font-family="Inter, Arial, sans-serif" font-size="12" fill="#334155" text-anchor="middle">
+    <text x="310" y="154">commands</text>
+    <text x="310" y="210">snapshots</text>
+    <text x="600" y="154">start / update</text>
+    <text x="600" y="210">connect</text>
+    <text x="745" y="96">io thread export</text>
+    <text x="290" y="260">worker ticks</text>
+    <text x="1046" y="276" text-anchor="start">ready()</text>
+    <text x="310" y="375">copies</text>
+    <text x="890" y="375">verify</text>
+    <text x="500" y="456">scan payloads</text>
+    <text x="610" y="479">save / load</text>
+    <text x="145" y="495" text-anchor="start">attach / poll</text>
+    <text x="310" y="592">cache</text>
+    <text x="730" y="501">dht.nodes</text>
+    <text x="455" y="672">JNI calls &amp; alerts</text>
+    <text x="1046" y="495" text-anchor="start">atomic I/O</text>
+    <text x="890" y="592">pieces</text>
+  </g>
+
+  <!-- Legend -->
+  <g id="legend" font-family="Inter, Arial, sans-serif" font-size="12" fill="#475569">
+    <rect x="60" y="712" width="14" height="14" rx="3" fill="#E6F4F1" stroke="#006A59" stroke-width="1.5"/>
+    <text x="82" y="724">Android Shell</text>
+    <rect x="210" y="712" width="14" height="14" rx="3" fill="#EFF6FF" stroke="#1E40AF" stroke-width="1.5"/>
+    <text x="232" y="724">Pure-Java Core</text>
+    <rect x="370" y="712" width="14" height="14" rx="3" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5"/>
+    <text x="392" y="724">Native JNI &amp; Storage</text>
+  </g>
+</svg>

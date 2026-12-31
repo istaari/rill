@@ -1,10 +1,17 @@
 package dev.rill.client;
 
-import java.io.*;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.concurrent.TimeUnit;
 import org.libtorrent4j.SessionParams;
 import org.libtorrent4j.Vectors;
-import org.libtorrent4j.swig.*;
+import org.libtorrent4j.swig.byte_vector;
+import org.libtorrent4j.swig.dht_state;
+import org.libtorrent4j.swig.session;
+import org.libtorrent4j.swig.session_handle;
+import org.libtorrent4j.swig.session_params;
 
 /** Best-effort bootstrap contacts. Never restore session settings or a previous node identity. */
 final class DhtCache {
@@ -18,7 +25,9 @@ final class DhtCache {
 
   void restore(session_params target) {
     long age = System.currentTimeMillis() - file.lastModified();
-    if (!file.isFile() || age < 0 || age > MAX_AGE) return;
+    if (!file.isFile() || age < 0 || age > MAX_AGE) {
+      return;
+    }
     try (InputStream in = new FileInputStream(file)) {
       session_params saved = new SessionParams(Store.bounded(in, MAX_BYTES)).swig();
       try {
@@ -35,13 +44,16 @@ final class DhtCache {
 
   void save(session_params snapshot) throws IOException {
     dht_state state = snapshot.getDht_state();
-    if (state.getNodes().isEmpty() && state.getNodes6().isEmpty()) return;
+    if (state.getNodes().isEmpty() && state.getNodes6().isEmpty()) {
+      return;
+    }
     state.getNids().clear();
     byte_vector data =
         session_params.write_session_params_buf(snapshot, session_handle.save_dht_state);
     try {
-      if (data.size() > 0 && data.size() <= MAX_BYTES)
+      if (data.size() > 0 && data.size() <= MAX_BYTES) {
         Store.put(file, Vectors.byte_vector2bytes(data));
+      }
     } finally {
       data.delete();
     }

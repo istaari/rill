@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="760" fill="#F8FAFC"/>
+  <text x="600" y="54" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#152C2A">End-to-End Trace: Magnet Link to Completed Transfer</text>
+
+  <!-- Primary Boxes (12 boxes, 3x4 snake layout) -->
+  <g id="boxes" font-family="Inter, Arial, sans-serif" text-anchor="middle">
+    <!-- Row 1: Left to Right -->
+    <g>
+      <rect x="60" y="115" width="220" height="96" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="170" y="156" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="170" dy="0">1. Paste Magnet</tspan>
+        <tspan x="170" dy="20" font-weight="400" fill="#475569">AddTorrentSheet</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="350" y="115" width="220" height="96" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="460" y="156" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="460" dy="0">2. Parse &amp; Check</tspan>
+        <tspan x="460" dy="20" font-weight="400" fill="#475569">Rill.preview (io)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="640" y="115" width="220" height="96" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="750" y="156" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="750" dy="0">3. Persist Job</tspan>
+        <tspan x="750" dy="20" font-weight="400" fill="#475569">Engine.add -&gt; Store</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="930" y="115" width="220" height="96" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="1040" y="156" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="1040" dy="0">4. Start Service</tspan>
+        <tspan x="1040" dy="20" font-weight="400" fill="#475569">TransferService FGS</tspan>
+      </text>
+    </g>
+
+    <!-- Row 2: Right to Left -->
+    <g>
+      <rect x="930" y="325" width="220" height="96" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="1040" y="366" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="1040" dy="0">5. Attach Safe</tspan>
+        <tspan x="1040" dy="20" font-weight="400" fill="#475569">UPLOAD_MODE flag</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="640" y="325" width="220" height="96" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="750" y="366" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="750" dy="0">6. Fetch Metadata</tspan>
+        <tspan x="750" dy="20" font-weight="400" fill="#475569">libtorrent Swarm</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="350" y="325" width="220" height="96" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="460" y="366" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="460" dy="0">7. Alert &amp; Wake</tspan>
+        <tspan x="460" dy="20" font-weight="400" fill="#475569">Rill.wake (25 ms)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="60" y="325" width="220" height="96" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="170" y="358" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="170" dy="0">8. Catalog &amp; Scan</tspan>
+        <tspan x="170" dy="20" font-weight="400" fill="#475569">FileSecurity &amp;</tspan>
+        <tspan x="170" dy="18" font-weight="400" fill="#475569">Choose files</tspan>
+      </text>
+    </g>
+
+    <!-- Row 3: Left to Right -->
+    <g>
+      <rect x="60" y="535" width="220" height="96" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="170" y="576" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="170" dy="0">9. Select Files</tspan>
+        <tspan x="170" dy="20" font-weight="400" fill="#475569">FileSelectionSheet</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="350" y="535" width="220" height="96" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="460" y="576" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="460" dy="0">10. Set Priorities</tspan>
+        <tspan x="460" dy="20" font-weight="400" fill="#475569">Engine.choose</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="640" y="535" width="220" height="96" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="750" y="576" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="750" dy="0">11. Download Loop</tspan>
+        <tspan x="750" dy="20" font-weight="400" fill="#475569">1 s Tick &amp; Resume</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="930" y="535" width="220" height="96" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="1040" y="576" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="1040" dy="0">12. Scan &amp; Notify</tspan>
+        <tspan x="1040" dy="20" font-weight="400" fill="#475569">Magic Bytes &amp; Done</tspan>
+      </text>
+    </g>
+  </g>
+
+  <!-- Snake Arrows -->
+  <g id="arrows" fill="none" stroke="#334155" stroke-width="1.75" marker-end="url(#arrow)">
+    <path d="M 280 163 L 350 163"/>
+    <path d="M 570 163 L 640 163"/>
+    <path d="M 860 163 L 930 163"/>
+    <path d="M 1040 211 L 1040 325"/>
+    <path d="M 930 373 L 860 373"/>
+    <path d="M 640 373 L 570 373"/>
+    <path d="M 350 373 L 280 373"/>
+    <path d="M 170 421 L 170 535"/>
+    <path d="M 280 583 L 350 583"/>
+    <path d="M 570 583 L 640 583"/>
+    <path d="M 860 583 L 930 583"/>
+  </g>
+
+  <!-- Arrow Labels -->
+  <g id="arrow-labels" font-family="Inter, Arial, sans-serif" font-size="12" fill="#334155" text-anchor="middle">
+    <text x="315" y="153">draft</text>
+    <text x="605" y="153">worker</text>
+    <text x="895" y="153">launch()</text>
+    <text x="1052" y="272" text-anchor="start">tick(null)</text>
+    <text x="895" y="363">peers</text>
+    <text x="605" y="363">on_alert()</text>
+    <text x="315" y="363">cycle()</text>
+    <text x="182" y="482" text-anchor="start">snapshot</text>
+    <text x="315" y="573">BitSet</text>
+    <text x="605" y="573">reattach</text>
+    <text x="895" y="573">finished()</text>
+  </g>
+
+  <!-- Legend -->
+  <g id="legend" font-family="Inter, Arial, sans-serif" font-size="12" fill="#475569">
+    <rect x="60" y="692" width="14" height="14" rx="3" fill="#E6F4F1" stroke="#006A59" stroke-width="1.5"/>
+    <text x="82" y="704">Android Shell / UI</text>
+    <rect x="230" y="692" width="14" height="14" rx="3" fill="#EFF6FF" stroke="#1E40AF" stroke-width="1.5"/>
+    <text x="252" y="704">Pure-Java Core</text>
+    <rect x="390" y="692" width="14" height="14" rx="3" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5"/>
+    <text x="412" y="704">Native JNI / Swarm</text>
+  </g>
+</svg>

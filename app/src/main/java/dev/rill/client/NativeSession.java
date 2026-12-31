@@ -1,17 +1,75 @@
 package dev.rill.client;
 
-import static org.libtorrent4j.TorrentFlags.*;
+import static org.libtorrent4j.TorrentFlags.AUTO_MANAGED;
+import static org.libtorrent4j.TorrentFlags.DEFAULT_DONT_DOWNLOAD;
+import static org.libtorrent4j.TorrentFlags.DISABLE_DHT;
+import static org.libtorrent4j.TorrentFlags.DISABLE_LSD;
+import static org.libtorrent4j.TorrentFlags.DISABLE_PEX;
+import static org.libtorrent4j.TorrentFlags.DUPLICATE_IS_ERROR;
+import static org.libtorrent4j.TorrentFlags.PAUSED;
+import static org.libtorrent4j.TorrentFlags.SEED_MODE;
+import static org.libtorrent4j.TorrentFlags.SEQUENTIAL_DOWNLOAD;
+import static org.libtorrent4j.TorrentFlags.STOP_WHEN_READY;
+import static org.libtorrent4j.TorrentFlags.UPLOAD_MODE;
 
-import java.io.*;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import org.libtorrent4j.*;
-import org.libtorrent4j.swig.*;
+import org.libtorrent4j.AddTorrentParams;
+import org.libtorrent4j.FileStorage;
+import org.libtorrent4j.InfoHash;
+import org.libtorrent4j.Priority;
+import org.libtorrent4j.SettingsPack;
+import org.libtorrent4j.Sha256Hash;
+import org.libtorrent4j.TorrentHandle;
+import org.libtorrent4j.TorrentInfo;
+import org.libtorrent4j.Vectors;
+import org.libtorrent4j.swig.add_torrent_params;
+import org.libtorrent4j.swig.alert;
+import org.libtorrent4j.swig.alert_notify_callback;
+import org.libtorrent4j.swig.alert_ptr_vector;
+import org.libtorrent4j.swig.byte_vector;
+import org.libtorrent4j.swig.dht_bootstrap_alert;
+import org.libtorrent4j.swig.error_code;
+import org.libtorrent4j.swig.libtorrent;
+import org.libtorrent4j.swig.load_torrent_limits;
+import org.libtorrent4j.swig.resume_data_flags_t;
+import org.libtorrent4j.swig.save_resume_data_alert;
+import org.libtorrent4j.swig.save_resume_data_failed_alert;
+import org.libtorrent4j.swig.session;
+import org.libtorrent4j.swig.session_params;
+import org.libtorrent4j.swig.settings_pack;
+import org.libtorrent4j.swig.torrent_alert;
+import org.libtorrent4j.swig.torrent_flags_t;
+import org.libtorrent4j.swig.torrent_handle;
+import org.libtorrent4j.swig.torrent_paused_alert;
+import org.libtorrent4j.swig.torrent_removed_alert;
 
 /** All session calls and borrowed alert pointers stay on a single worker. */
 final class NativeSession implements AutoCloseable {
+  private static final int MAX_TRACKERS_PARALLEL = 32;
+  private static final int AWAIT_TIMEOUT_MS = 1800;
+  private static final int ALERT_WAIT_STEP_MS = 80;
+  private static final int DHT_CHECKPOINT_MINUTES = 5;
+  private static final int DHT_INITIAL_RETRY_SECONDS = 30;
+  private static final int DHT_REPEAT_RETRY_MINUTES = 3;
+  private static final int MAGNET_PREFIX_LEN = 8;
+  private static final int MAX_MAGNET_LENGTH = 16000;
+  private static final int HASH_PREVIEW_LENGTH = 16;
+
   private final session lib;
   private final Store store;
   private final alert_ptr_vector events = new alert_ptr_vector();
@@ -22,66 +80,35 @@ final class NativeSession implements AutoCloseable {
   private final DhtCache dht;
   private final Map<Transfer, Long> retryDht = new HashMap<>();
   private TorrentHandle pausing;
+  private boolean removingPending;
   private boolean bootstrapped;
   private long nextDhtSave;
   private boolean parallelTiers;
-  private int down = -1, up = -1;
+  private int down = -1;
+  private int up = -1;
 
   NativeSession(Store store, boolean local, Engine.Listener listener) {
     this.store = store;
-    SettingsPack cfg = new SettingsPack();
-    cfg.setString(
-        settings_pack.string_types.user_agent.swigValue(),
-        "Rill/1.0 libtorrent/" + libtorrent.version());
-    cfg.setInteger(
-        settings_pack.int_types.alert_mask.swigValue(),
-        alert
-            .error_notification
-            .or_(alert.storage_notification)
-            .or_(alert.status_notification)
-            .or_(dht_bootstrap_alert.static_category)
-            .to_int());
-    cfg.connectionsLimit(160).maxPeerlistSize(1200).stopTrackerTimeout(1);
-    // Try more candidates from the first peer list, within the session connection budget.
-    cfg.setInteger(settings_pack.int_types.torrent_connect_boost.swigValue(), 48);
-    cfg.setInteger(settings_pack.int_types.connection_speed.swigValue(), 48);
-    // Fall back to TCP sooner when the peer or mobile network drops uTP handshakes.
-    cfg.setInteger(settings_pack.int_types.utp_connect_timeout.swigValue(), 1500);
-    cfg.setInteger(settings_pack.int_types.dht_search_branching.swigValue(), 8);
-    cfg.setInteger(settings_pack.int_types.max_concurrent_http_announces.swigValue(), 12);
-    // uTP peers, DHT lookups and UDP trackers share a receive socket per interface.
-    cfg.setInteger(settings_pack.int_types.recv_socket_buffer_size.swigValue(), 1024 * 1024);
-    // Keep fast peers supplied with requests across high latency and brief flash write stalls.
-    cfg.setInteger(settings_pack.int_types.max_out_request_queue.swigValue(), 1000);
-    cfg.setInteger(settings_pack.int_types.max_queued_disk_bytes.swigValue(), 4 * 1024 * 1024);
-    cfg.setMaxMetadataSize(Transfer.MAX_BYTES);
-    cfg.setBoolean(settings_pack.bool_types.ssrf_mitigation.swigValue(), true);
-    cfg.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false);
-    cfg.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false);
-    // Android reports connectivity changes. Avoid a privileged native netlink listener.
-    cfg.setBoolean(settings_pack.bool_types.enable_ip_notifier.swigValue(), false);
-    cfg.setEnableLsd(false);
-    cfg.setEnableDht(!local);
-    cfg.setDhtBootstrapNodes(
-        local
-            ? ""
-            : "dht.libtorrent.org:25401,router.bittorrent.com:6881,router.utorrent.com:6881");
-    cfg.listenInterfaces(local ? "127.0.0.1:0" : "0.0.0.0:0,[::]:0");
+    SettingsPack cfg = SessionConfig.create(local);
     dht = local ? null : new DhtCache(store.dhtNodes());
     session_params params = new session_params(cfg.swig());
     try {
-      if (dht != null) dht.restore(params);
+      if (dht != null) {
+        dht.restore(params);
+      }
       lib = new session(params);
     } finally {
       params.delete();
     }
-    nextDhtSave = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
+    nextDhtSave = System.nanoTime() + TimeUnit.MINUTES.toNanos(DHT_CHECKPOINT_MINUTES);
     // Keep a strong reference to the SWIG director until the native thread has joined.
     notifier =
         new alert_notify_callback() {
           @Override
           public void on_alert() {
-            if (!resolving.isEmpty()) listener.wake();
+            if (!resolving.isEmpty()) {
+              listener.wake();
+            }
           }
         };
     lib.set_alert_notify_callback(notifier);
@@ -92,12 +119,14 @@ final class NativeSession implements AutoCloseable {
     // This switch is session-wide. Preserve normal failover for private and very large lists.
     boolean parallel = true;
     for (Transfer t : wanted) {
-      if (t.privateTorrent || t.trackers > 32) {
+      if (t.privateTorrent || t.trackers > MAX_TRACKERS_PARALLEL) {
         parallel = false;
         break;
       }
     }
-    if (parallelTiers == parallel) return;
+    if (parallelTiers == parallel) {
+      return;
+    }
     lib.apply_settings(
         new SettingsPack()
             .setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), parallel)
@@ -106,9 +135,11 @@ final class NativeSession implements AutoCloseable {
   }
 
   void checkpointDht() {
-    if (dht == null || System.nanoTime() - nextDhtSave < 0) return;
+    if (dht == null || System.nanoTime() - nextDhtSave < 0) {
+      return;
+    }
     dht.checkpoint(lib);
-    nextDhtSave = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
+    nextDhtSave = System.nanoTime() + TimeUnit.MINUTES.toNanos(DHT_CHECKPOINT_MINUTES);
   }
 
   // A magnet can start before the DHT is up. Retry only while no peers are connected.
@@ -120,10 +151,10 @@ final class NativeSession implements AutoCloseable {
     long now = System.nanoTime();
     Long due = retryDht.get(t);
     if (due == null) {
-      retryDht.put(t, now + TimeUnit.SECONDS.toNanos(30));
+      retryDht.put(t, now + TimeUnit.SECONDS.toNanos(DHT_INITIAL_RETRY_SECONDS));
     } else if (now - due >= 0 && lib.is_dht_running()) {
       h.forceDHTAnnounce();
-      retryDht.put(t, now + TimeUnit.MINUTES.toNanos(3));
+      retryDht.put(t, now + TimeUnit.MINUTES.toNanos(DHT_REPEAT_RETRY_MINUTES));
     }
   }
 
@@ -132,7 +163,9 @@ final class NativeSession implements AutoCloseable {
   }
 
   void limits(int download, int upload) {
-    if (download == down && upload == up) return;
+    if (download == down && upload == up) {
+      return;
+    }
     lib.apply_settings(
         new SettingsPack().downloadRateLimit(download).uploadRateLimit(upload).swig());
     down = download;
@@ -142,28 +175,39 @@ final class NativeSession implements AutoCloseable {
   private static void identify(Transfer t, InfoHash h) throws IOException {
     String a = h.hasV1() ? h.getV1().toHex() : "";
     String b = h.hasV2() ? new Sha256Hash(h.swig().getV2()).toHex() : "";
-    if (a.isEmpty() && b.isEmpty()) throw new IOException("Missing torrent hash.");
+    if (a.isEmpty() && b.isEmpty()) {
+      throw new IOException("Missing torrent hash.");
+    }
     if (!t.hash().isEmpty()
         && !(!a.isEmpty() && a.equals(t.v1))
-        && !(!b.isEmpty() && b.equals(t.v2)))
+        && !(!b.isEmpty() && b.equals(t.v2))) {
       throw new IOException("Metadata belongs to another torrent.");
-    if (!a.isEmpty()) t.v1 = a;
-    if (!b.isEmpty()) t.v2 = b;
+    }
+    if (!a.isEmpty()) {
+      t.v1 = a;
+    }
+    if (!b.isEmpty()) {
+      t.v2 = b;
+    }
   }
 
   static Transfer magnet(String text) throws IOException {
     String link = text.trim();
-    if (!link.regionMatches(true, 0, "magnet:?", 0, 8)
-        || link.length() > 16000
+    if (!link.regionMatches(true, 0, "magnet:?", 0, MAGNET_PREFIX_LEN)
+        || link.length() > MAX_MAGNET_LENGTH
         || link.indexOf('\0') >= 0
         || link.contains("\n")
-        || link.contains("\r")) throw new IOException("Paste a valid magnet link.");
+        || link.contains("\r")) {
+      throw new IOException("Paste a valid magnet link.");
+    }
     Transfer t = new Transfer();
-    t.magnet = "magnet:?" + link.substring(8);
+    t.magnet = "magnet:?" + link.substring(MAGNET_PREFIX_LEN);
     AddTorrentParams p = AddTorrentParams.parseMagnetUri(t.magnet);
     identify(t, p.getInfoHashes());
     t.title = Transfer.clean(p.getName());
-    if (t.title.isEmpty()) t.title = t.hash().substring(0, 16) + "…";
+    if (t.title.isEmpty()) {
+      t.title = t.hash().substring(0, Math.min(HASH_PREVIEW_LENGTH, t.hash().length())) + "…";
+    }
     t.trackers = p.getTrackers().size();
     return t;
   }
@@ -173,9 +217,13 @@ final class NativeSession implements AutoCloseable {
     load_torrent_limits bounds = new load_torrent_limits();
     bounds.setMax_buffer_size(Transfer.MAX_BYTES);
     add_torrent_params raw = libtorrent.load_torrent_file(file.getPath(), ec, bounds);
-    if (ec.value() != 0) throw new IOException("Cannot read torrent. " + ec.message());
+    if (ec.value() != 0) {
+      throw new IOException("Cannot read torrent. " + ec.message());
+    }
     AddTorrentParams p = new AddTorrentParams(raw);
-    if (p.getTorrentInfo() == null) throw new IOException("Missing metadata.");
+    if (p.getTorrentInfo() == null) {
+      throw new IOException("Missing metadata.");
+    }
     return p;
   }
 
@@ -183,36 +231,69 @@ final class NativeSession implements AutoCloseable {
     AddTorrentParams p = load(file);
     Transfer t = new Transfer();
     t.trackers = p.getTrackers().size();
-    catalog(t, p.getTorrentInfo());
+    catalog(t, p.getTorrentInfo(), true, true);
     return t;
   }
 
-  static void catalog(Transfer t, TorrentInfo info) throws IOException {
-    if (info == null || !info.isValid()) throw new IOException("Invalid metadata.");
+  static void catalog(Transfer t, TorrentInfo info, boolean blockRisky, boolean allowEmptySelection)
+      throws IOException {
+    if (info == null || !info.isValid()) {
+      throw new IOException("Invalid metadata.");
+    }
     identify(t, info.infoHashes());
     FileStorage fs = info.files();
     int n = fs.numFiles();
-    if (n < 1 || n > Transfer.MAX_FILES)
+    if (n < 1 || n > Transfer.MAX_FILES) {
       throw new IOException("Unsupported file count (" + n + ").");
+    }
     List<Transfer.Part> parts = new ArrayList<>();
+    BitSet safe = new BitSet();
     BitSet all = new BitSet();
     for (int i = 0; i < n; i++) {
-      if (fs.padFileAt(i)) continue;
-      if (fs.fileAbsolutePath(i) || fs.fileFlags(i).and_(FileStorage.FLAG_SYMLINK).non_zero())
+      if (fs.padFileAt(i)) {
+        continue;
+      }
+      if (fs.fileAbsolutePath(i) || fs.fileFlags(i).and_(FileStorage.FLAG_SYMLINK).non_zero()) {
         throw new IOException("Absolute paths and symbolic links are unsupported.");
+      }
       String path = fs.filePath(i);
       Store.validate(path);
       long size = fs.fileSize(i);
-      if (size < 0) throw new IOException("Invalid file size.");
-      parts.add(new Transfer.Part(i, path, size));
+      if (size < 0) {
+        throw new IOException("Invalid file size.");
+      }
+      Transfer.Part part = new Transfer.Part(i, path, size);
+      parts.add(part);
       all.set(i);
+      if (!part.security.isBlocked()) {
+        safe.set(i);
+      }
     }
     t.title = Transfer.clean(info.name());
-    if (t.title.isEmpty()) t.title = t.hash();
+    if (t.title.isEmpty()) {
+      t.title = t.hash();
+    }
     t.privateTorrent = info.isPrivate();
     t.parts = Collections.unmodifiableList(parts);
     t.count = n;
-    t.select(t.selected.isEmpty() ? all : t.selected);
+    if (!t.selected.isEmpty()) {
+      t.select(t.selected);
+      return;
+    }
+    boolean filterBlocked = blockRisky && !t.allowRiskyFiles;
+    if (filterBlocked && t.hasRiskyFiles()) {
+      t.choose = true;
+    }
+    BitSet initial = filterBlocked ? safe : all;
+    if (initial.isEmpty() && allowEmptySelection) {
+      t.selected = new BitSet();
+      t.total = 0;
+      return;
+    }
+    if (initial.isEmpty()) {
+      throw new IOException("Blocked: this torrent contains only potentially unsafe files.");
+    }
+    t.select(initial);
   }
 
   private AddTorrentParams parameters(Transfer t) throws IOException {
@@ -232,7 +313,9 @@ final class NativeSession implements AutoCloseable {
           Transfer identity = new Transfer();
           identify(identity, p.getInfoHashes());
           if (identity.matches(t)) {
-            if (p.getTorrentInfo() != null) return p;
+            if (p.getTorrentInfo() != null) {
+              return p;
+            }
             if (!t.magnet.isEmpty() && !t.privateTorrent) {
               // An interrupted metadata fetch may already have useful peer addresses.
               AddTorrentParams magnet = AddTorrentParams.parseMagnetUri(t.magnet);
@@ -251,7 +334,11 @@ final class NativeSession implements AutoCloseable {
 
   static Priority[] priorities(Transfer t) {
     Priority[] a = Priority.array(Priority.IGNORE, t.count);
-    for (Transfer.Part p : t.parts) if (t.selected.get(p.index)) a[p.index] = Priority.DEFAULT;
+    for (Transfer.Part p : t.parts) {
+      if (t.selected.get(p.index)) {
+        a[p.index] = Priority.DEFAULT;
+      }
+    }
     return a;
   }
 
@@ -269,11 +356,18 @@ final class NativeSession implements AutoCloseable {
             .or_(STOP_WHEN_READY)
             .or_(DEFAULT_DONT_DOWNLOAD);
     torrent_flags_t flags = p.getFlags().and_(clear.inv()).or_(DUPLICATE_IS_ERROR);
-    if (t.sequential) flags = flags.or_(SEQUENTIAL_DOWNLOAD);
-    if (t.privateTorrent) flags = flags.or_(DISABLE_DHT).or_(DISABLE_PEX).or_(DISABLE_LSD);
+    if (t.sequential) {
+      flags = flags.or_(SEQUENTIAL_DOWNLOAD);
+    }
+    if (t.privateTorrent) {
+      flags = flags.or_(DISABLE_DHT).or_(DISABLE_PEX).or_(DISABLE_LSD);
+    }
     // Upload mode permits metadata exchange but holds payload requests until validation.
-    if (!info) flags = flags.or_(UPLOAD_MODE);
-    else if (!t.parts.isEmpty()) p.filePriorities(priorities(t));
+    if (!info) {
+      flags = flags.or_(UPLOAD_MODE);
+    } else if (!t.parts.isEmpty()) {
+      p.filePriorities(priorities(t));
+    }
     p.setFlags(flags);
     error_code ec = new error_code();
     torrent_handle raw = lib.add_torrent(p.swig(), ec);
@@ -288,7 +382,9 @@ final class NativeSession implements AutoCloseable {
       resolving.add(t);
       drain();
     }
-    if (t.verify && info) h.forceRecheck();
+    if (t.verify && info) {
+      h.forceRecheck();
+    }
     return h;
   }
 
@@ -302,9 +398,13 @@ final class NativeSession implements AutoCloseable {
 
   void save(Transfer t, boolean flush) {
     TorrentHandle h = handle(t);
-    if (h == null || !h.isValid() || (!flush && pending.containsKey(t))) return;
+    if (h == null || !h.isValid() || (!flush && pending.containsKey(t))) {
+      return;
+    }
     resume_data_flags_t flags = TorrentHandle.SAVE_INFO_DICT;
-    if (flush) flags = flags.or_(TorrentHandle.FLUSH_DISK_CACHE);
+    if (flush) {
+      flags = flags.or_(TorrentHandle.FLUSH_DISK_CACHE);
+    }
     h.saveResumeData(flags);
     pending.put(t, pending.getOrDefault(t, 0) + 1);
   }
@@ -318,23 +418,33 @@ final class NativeSession implements AutoCloseable {
           && pausing.swig().eq(alert.cast_to_torrent_paused_alert(a).getHandle())) {
         pausing = null;
       }
+      if (removingPending && a.type() == torrent_removed_alert.alert_type) {
+        removingPending = false;
+      }
       if (!bootstrapped && a.type() == dht_bootstrap_alert.alert_type) {
         bootstrapped = true;
         long now = System.nanoTime();
         retryDht.replaceAll((t, due) -> now);
       }
       boolean ok = a.type() == save_resume_data_alert.alert_type;
-      if (!ok && a.type() != save_resume_data_failed_alert.alert_type) continue;
+      if (!ok && a.type() != save_resume_data_failed_alert.alert_type) {
+        continue;
+      }
       torrent_alert event =
           ok
               ? alert.cast_to_save_resume_data_alert(a)
               : alert.cast_to_save_resume_data_failed_alert(a);
       for (Transfer t : new ArrayList<>(pending.keySet())) {
         TorrentHandle h = handle(t);
-        if (h == null || !h.swig().eq(event.getHandle())) continue;
+        if (h == null || !h.swig().eq(event.getHandle())) {
+          continue;
+        }
         int left = pending.get(t) - 1;
-        if (left == 0) pending.remove(t);
-        else pending.put(t, left);
+        if (left == 0) {
+          pending.remove(t);
+        } else {
+          pending.put(t, left);
+        }
         if (ok) {
           byte_vector buf =
               libtorrent.write_resume_data_buf_ex(((save_resume_data_alert) event).getParams());
@@ -350,31 +460,67 @@ final class NativeSession implements AutoCloseable {
   }
 
   private void await(Transfer item) throws IOException {
-    long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1800);
-    while ((pausing != null || (item == null ? !pending.isEmpty() : pending.containsKey(item)))
+    long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(AWAIT_TIMEOUT_MS);
+    while ((pausing != null
+            || removingPending
+            || (item == null ? !pending.isEmpty() : pending.containsKey(item)))
         && System.nanoTime() < until) {
-      lib.wait_for_alert_ms(80);
+      lib.wait_for_alert_ms(ALERT_WAIT_STEP_MS);
       drain();
     }
   }
 
   void detach(Transfer t) throws IOException {
     TorrentHandle h = handle(t);
-    if (h == null) return;
+    if (h == null) {
+      return;
+    }
     try {
       if (h.isValid()) {
         // The last pieces can finish before the disk queue drains. Wait for the pause
         // acknowledgement before taking the final snapshot of a completed download.
-        if (t.complete) pausing = h;
+        if (t.complete) {
+          pausing = h;
+        }
         h.pause();
-        if (pausing != null) await(t);
+        if (pausing != null) {
+          await(t);
+        }
         pausing = null;
         save(t, true);
         await(t);
       }
     } finally {
       pausing = null;
-      if (h.isValid()) lib.remove_torrent(h.swig());
+      if (h.isValid()) {
+        lib.remove_torrent(h.swig());
+      }
+      pending.remove(t);
+      handles.remove(t);
+      retryDht.remove(t);
+      resolving.remove(t);
+    }
+  }
+
+  boolean removeAndAwait(Transfer t) throws IOException {
+    TorrentHandle h = handle(t);
+    if (h == null) {
+      return true;
+    }
+    try {
+      if (h.isValid()) {
+        pausing = h;
+        h.pause();
+        await(t);
+        pausing = null;
+        removingPending = true;
+        lib.remove_torrent(h.swig());
+        await(t);
+      }
+      return !removingPending;
+    } finally {
+      pausing = null;
+      removingPending = false;
       pending.remove(t);
       handles.remove(t);
       retryDht.remove(t);
@@ -386,9 +532,13 @@ final class NativeSession implements AutoCloseable {
   public void close() throws IOException {
     try {
       lib.pause();
-      for (Transfer t : handles.keySet()) save(t, true);
+      for (Transfer t : handles.keySet()) {
+        save(t, true);
+      }
       await(null);
-      if (dht != null) dht.checkpoint(lib);
+      if (dht != null) {
+        dht.checkpoint(lib);
+      }
     } finally {
       resolving.clear();
       handles.clear();

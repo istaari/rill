@@ -1,9 +1,34 @@
+# Gradle & Android build outputs
 .gradle/
-.idea/
-*.iml
 **/build/
 local.properties
 *.apk
+*.aab
+*.ap_
+*.dex
 *.keystore
 *.jks
+.cxx/
+.externalNativeBuild/
+captures/
+
+# IDE & editor files
+.idea/
+.vscode/
+.kotlin/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+
+# OS, logs & temporary files
+.DS_Store
+Thumbs.db
 *.log
+*.swp
+*.swo
+*~
+hs_err_pid*.log
+replay_pid*.log

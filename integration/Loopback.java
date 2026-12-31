@@ -1,17 +1,46 @@
 package dev.rill.client;
 
-import java.io.*;
-import java.net.*;
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Random;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
-import org.libtorrent4j.*;
-import org.libtorrent4j.swig.*;
+import org.libtorrent4j.AddTorrentParams;
+import org.libtorrent4j.SessionParams;
+import org.libtorrent4j.SettingsPack;
+import org.libtorrent4j.TcpEndpoint;
+import org.libtorrent4j.TorrentBuilder;
+import org.libtorrent4j.TorrentFlags;
+import org.libtorrent4j.TorrentHandle;
+import org.libtorrent4j.TorrentInfo;
+import org.libtorrent4j.UdpEndpoint;
+import org.libtorrent4j.Vectors;
+import org.libtorrent4j.swig.address_sha1_hash_pair;
+import org.libtorrent4j.swig.byte_vector;
+import org.libtorrent4j.swig.dht_state;
+import org.libtorrent4j.swig.error_code;
+import org.libtorrent4j.swig.libtorrent;
+import org.libtorrent4j.swig.session;
+import org.libtorrent4j.swig.session_params;
+import org.libtorrent4j.swig.settings_pack;
+import org.libtorrent4j.swig.torrent_flags_t;
 
 /** Same native exercise on a Linux JVM and on Android. No outside swarm. */
 public final class Loopback {
@@ -47,8 +76,9 @@ public final class Loopback {
       }
       check(t.error.isEmpty(), t.error);
       TorrentHandle h = e.handle(t);
-      if (h != null && tries++ % 12 == 0 && t.peers == 0)
+      if (h != null && tries++ % 12 == 0 && t.peers == 0) {
         h.swig().connect_peer(new TcpEndpoint("127.0.0.1", port).swig());
+      }
       check(System.nanoTime() < deadline, "Timeout " + t.status() + " " + t.done + "/" + t.total);
       Thread.sleep(100);
     }
@@ -157,8 +187,9 @@ public final class Loopback {
       exercise(temp);
     } finally {
       try (java.util.stream.Stream<Path> paths = Files.walk(temp)) {
-        for (Path p : paths.sorted(Comparator.reverseOrder()).collect(Collectors.toList()))
+        for (Path p : paths.sorted(Comparator.reverseOrder()).collect(Collectors.toList())) {
           Files.deleteIfExists(p);
+        }
       }
     }
   }
@@ -276,7 +307,11 @@ public final class Loopback {
         Transfer t = e.require(m.id);
         check(store.resume(t).isFile(), "metadata cache");
         BitSet selected = new BitSet();
-        for (Transfer.Part p : t.parts) if (p.name().equals("sample.bin")) selected.set(p.index);
+        for (Transfer.Part p : t.parts) {
+          if (p.name().equals("sample.bin")) {
+            selected.set(p.index);
+          }
+        }
         e.choose(t, selected, true);
         await(e, t, port, () -> t.complete);
         check(!t.active && t.total == SAMPLE_BYTES, "post-completion policy");

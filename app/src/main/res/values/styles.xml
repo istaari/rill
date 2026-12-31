@@ -1,10 +1,17 @@
 <resources>
-    <style name="RillTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="RillTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">@color/tint</item>
+        <item name="colorOnPrimaryContainer">@color/ink</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorSurfaceVariant">@color/line</item>
+        <item name="colorOnSurfaceVariant">@color/muted</item>
+        <item name="colorError">@color/red</item>
         <item name="android:windowBackground">@color/paper</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@color/paper</item>
         <item name="android:fontFamily">sans</item>
     </style>
     <color name="paper">#F5F8F7</color>
@@ -15,5 +22,8 @@
     <color name="tint">#D3F2E8</color>
     <color name="line">#DFE9E6</color>
     <color name="red">#B03233</color>
+    <color name="redTint">#FCE8E8</color>
+    <color name="warning">#9A5B00</color>
+    <color name="warningTint">#FFF3E0</color>
     <color name="tile">#103C37</color>
 </resources>

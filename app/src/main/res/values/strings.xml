@@ -1,9 +1,16 @@
 <resources>
     <string name="app_name">Rill</string>
-    <string name="selection_summary">%1$d of %2$d · %3$s</string>
+    <string name="selection_summary">%1$d of %2$d selected · %3$s</string>
     <string name="file_summary">%1$s\n%2$s</string>
-    <string name="transfer_stats">%1$s\n↓ %2$s      ↑ %3$s      %4$s sent\n%5$s   ·   %6$s   ·   %7$s%8$s</string>
+    <string name="transfer_stats">%1$s\n↓ %2$s      ↑ %3$s      %4$s uploaded\n%5$s   ·   %6$s   ·   %7$s%8$s</string>
     <string name="file_list_title">Files  ·  %1$d of %2$d%3$s</string>
+    <string name="privacy_notice">Peers in the swarm can see your IP address. Rill uploads pieces while downloading.</string>
+    <string name="empty_fresh_title">No transfers yet</string>
+    <string name="empty_fresh_caption">Paste a magnet link or open a .torrent file to start downloading.</string>
+    <string name="empty_filter_title">No matching transfers</string>
+    <string name="empty_filter_caption">Try clearing your search or switching to another filter tab.</string>
+    <string name="security_warning_summary">Security shield flagged %1$d blocked and %2$d suspicious file(s).</string>
+    <string name="low_space_warning">Selected files (%1$s) exceed available storage (%2$s).</string>
     <plurals name="peers"><item quantity="one">%d peer</item><item quantity="other">%d peers</item></plurals>
     <plurals name="seeds"><item quantity="one">%d seed</item><item quantity="other">%d seeds</item></plurals>
     <plurals name="trackers"><item quantity="one">%d tracker</item><item quantity="other">%d trackers</item></plurals>

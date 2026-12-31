@@ -1,10 +1,20 @@
 plugins {
     id 'com.android.application'
+    id 'checkstyle'
+    id 'com.diffplug.spotless'
+    id 'com.github.spotbugs-base'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
 }
 
 android {
     namespace 'dev.rill.client'
-    compileSdk 36
+    compileSdk 37
+    buildToolsVersion '36.0.0'
     defaultConfig {
         applicationId 'dev.rill.client'
         minSdk 26
@@ -15,15 +25,35 @@ android {
     }
     sourceSets.androidTest.java.srcDir '../integration'
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
     }
-    packaging { jniLibs.useLegacyPackaging = false }
+    packaging {
+        jniLibs.useLegacyPackaging = false
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    lint {
+        abortOnError true
+        checkAllWarnings true
+        htmlReport true
+        xmlReport true
+        disable 'GradleDependency', 'AndroidGradlePluginVersion', 'NewerVersionAvailable'
+    }
 }
 
 def lt = '2.1.0-39'
 dependencies {
-    implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.recyclerview:recyclerview:1.4.0'
+    implementation 'com.google.android.material:material:1.12.0'
     implementation "org.libtorrent4j:libtorrent4j:$lt"
     ['arm', 'arm64', 'x86', 'x86_64'].each { abi ->
         runtimeOnly "org.libtorrent4j:libtorrent4j-android-$abi:$lt"
@@ -31,4 +61,55 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}
+
+spotless {
+    java {
+        target 'src/**/*.java', '../integration/**/*.java'
+        googleJavaFormat('1.28.0')
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
+
+checkstyle {
+    toolVersion = '10.21.4'
+    configFile = rootProject.file('config/checkstyle/checkstyle.xml')
+    ignoreFailures = false
+    maxWarnings = 0
+}
+
+tasks.register('checkstyleMain', Checkstyle) {
+    source 'src/main/java', '../integration'
+    include '**/*.java'
+    classpath = files()
+}
+
+tasks.register('checkstyleTest', Checkstyle) {
+    source 'src/test/java', 'src/androidTest/java'
+    include '**/*.java'
+    classpath = files()
+}
+
+spotbugs {
+    toolVersion = '4.9.3'
+    ignoreFailures = false
+    excludeFilter = rootProject.file('config/spotbugs/exclude.xml')
+}
+
+tasks.register('spotbugsDebug', com.github.spotbugs.snom.SpotBugsTask) {
+    dependsOn 'compileDebugJavaWithJavac'
+    classes = files(tasks.named('compileDebugJavaWithJavac').map { it.destinationDirectory })
+    sourceDirs = files('src/main/java')
+    auxClassPaths.from(tasks.named('compileDebugJavaWithJavac').map { it.classpath })
+    auxClassPaths.from(androidComponents.sdkComponents.bootClasspath)
+    reports {
+        html.required.set(true)
+        xml.required.set(true)
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'spotbugsDebug'
 }

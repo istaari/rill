@@ -21,16 +21,16 @@ jobs:
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: gradle
 
       - name: Install the Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-36" "build-tools;35.0.0"
+            "platforms;android-37" "build-tools;36.0.0"
 
-      - name: Run Android lint and unit tests
-        run: ./gradlew --continue :app:lintDebug :app:testDebugUnitTest
+      - name: Run static analysis, lint, and unit tests
+        run: ./gradlew --continue spotlessCheck :app:checkstyleMain :app:checkstyleTest :app:spotbugsDebug :app:lintDebug :app:testDebugUnitTest
 
       - name: Test native transfers on Linux
         run: bash tools/loopback.sh
@@ -67,7 +67,7 @@ jobs:
         run: |
           ./gradlew :app:assembleDebug
           apk=app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           tag="${GITHUB_REF_NAME//[^a-zA-Z0-9._-]/_}"
           output="$RUNNER_TEMP/Rill-debug.apk"
           cp "$apk" "$output"

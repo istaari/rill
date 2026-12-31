@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="760" fill="#F8FAFC"/>
+  <text x="600" y="54" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#152C2A">Rill Core Technical Concepts</text>
+
+  <!-- Primary Boxes (11 boxes, 3-column hub layout) -->
+  <g id="boxes" font-family="Inter, Arial, sans-serif" text-anchor="middle">
+    <!-- Center Column -->
+    <g>
+      <rect x="475" y="115" width="250" height="86" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="600" y="151" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="600" dy="0">Foreground Service</tspan>
+        <tspan x="600" dy="20" font-weight="400" fill="#475569">&amp; Network Gate</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="475" y="325" width="250" height="96" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2.5"/>
+      <text x="600" y="356" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="600" dy="0">Single-Threaded</tspan>
+        <tspan x="600" dy="19">Coordinator</tspan>
+        <tspan x="600" dy="19" font-weight="400" fill="#475569">(Rill.worker)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="475" y="545" width="250" height="86" rx="10" fill="#E6F4F1" stroke="#006A59" stroke-width="2"/>
+      <text x="600" y="581" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="600" dy="0">Material 3 UI</tspan>
+        <tspan x="600" dy="20" font-weight="400" fill="#475569">(Sheets &amp; Adapter)</tspan>
+      </text>
+    </g>
+
+    <!-- Left Column: Pure-Java Core -->
+    <g>
+      <rect x="60" y="115" width="250" height="86" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="185" y="151" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="185" dy="0">Detached Snapshots</tspan>
+        <tspan x="185" dy="20" font-weight="400" fill="#475569">(Transfer.copy)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="60" y="258" width="250" height="86" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="185" y="294" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="185" dy="0">Tick Scheduler</tspan>
+        <tspan x="185" dy="20" font-weight="400" fill="#475569">(Engine.tick)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="60" y="401" width="250" height="86" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="185" y="437" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="185" dy="0">Store &amp; Confinement</tspan>
+        <tspan x="185" dy="20" font-weight="400" fill="#475569">(Atomic I/O &amp; SAF)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="60" y="545" width="250" height="86" rx="10" fill="#EFF6FF" stroke="#1E40AF" stroke-width="2"/>
+      <text x="185" y="581" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="185" dy="0">Security Shield</tspan>
+        <tspan x="185" dy="20" font-weight="400" fill="#475569">(Path &amp; Magic Scan)</tspan>
+      </text>
+    </g>
+
+    <!-- Right Column: Native JNI Controls -->
+    <g>
+      <rect x="890" y="115" width="250" height="86" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="1015" y="151" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="1015" dy="0">UPLOAD_MODE Gate</tspan>
+        <tspan x="1015" dy="20" font-weight="400" fill="#475569">(Metadata Check)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="890" y="258" width="250" height="86" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="1015" y="294" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="1015" dy="0">SWIG &amp; Tuning</tspan>
+        <tspan x="1015" dy="20" font-weight="400" fill="#475569">(SessionConfig)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="890" y="401" width="250" height="86" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="1015" y="437" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="1015" dy="0">DHT Contact Cache</tspan>
+        <tspan x="1015" dy="20" font-weight="400" fill="#475569">(Ephemeral NIDs)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect x="890" y="545" width="250" height="86" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="2"/>
+      <text x="1015" y="581" font-size="14" font-weight="700" fill="#152C2A">
+        <tspan x="1015" dy="0">Tracker Policy</tspan>
+        <tspan x="1015" dy="20" font-weight="400" fill="#475569">(Parallel vs Private)</tspan>
+      </text>
+    </g>
+  </g>
+
+  <!-- Bus Connectors -->
+  <g id="arrows" fill="none" stroke="#334155" stroke-width="1.75">
+    <!-- Center vertical links -->
+    <path d="M 600 325 L 600 201" marker-end="url(#arrow)"/>
+    <path d="M 600 421 L 600 545" marker-end="url(#arrow)"/>
+
+    <!-- Left bus trunk and branches -->
+    <path d="M 475 373 L 395 373"/>
+    <path d="M 395 158 L 395 588"/>
+    <path d="M 395 158 L 310 158" marker-end="url(#arrow)"/>
+    <path d="M 395 301 L 310 301" marker-end="url(#arrow)"/>
+    <path d="M 395 444 L 310 444" marker-end="url(#arrow)"/>
+    <path d="M 395 588 L 310 588" marker-end="url(#arrow)"/>
+
+    <!-- Right bus trunk and branches -->
+    <path d="M 725 373 L 805 373"/>
+    <path d="M 805 158 L 805 588"/>
+    <path d="M 805 158 L 890 158" marker-end="url(#arrow)"/>
+    <path d="M 805 301 L 890 301" marker-end="url(#arrow)"/>
+    <path d="M 805 444 L 890 444" marker-end="url(#arrow)"/>
+    <path d="M 805 588 L 890 588" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Arrow Labels in Open Gutters -->
+  <g id="arrow-labels" font-family="Inter, Arial, sans-serif" font-size="12" fill="#334155">
+    <text x="612" y="265" text-anchor="start">lifecycle / net</text>
+    <text x="612" y="485" text-anchor="start">render / commands</text>
+
+    <text x="352" y="148" text-anchor="middle">UI state</text>
+    <text x="352" y="291" text-anchor="middle">slots / poll</text>
+    <text x="352" y="434" text-anchor="middle">ready / copy</text>
+    <text x="352" y="578" text-anchor="middle">assess / magic</text>
+
+    <text x="848" y="148" text-anchor="middle">validate</text>
+    <text x="848" y="291" text-anchor="middle">buffers</text>
+    <text x="848" y="434" text-anchor="middle">dht.nodes</text>
+    <text x="848" y="578" text-anchor="middle">tiers</text>
+  </g>
+
+  <!-- Legend -->
+  <g id="legend" font-family="Inter, Arial, sans-serif" font-size="12" fill="#475569">
+    <rect x="60" y="692" width="14" height="14" rx="3" fill="#E6F4F1" stroke="#006A59" stroke-width="1.5"/>
+    <text x="82" y="704">Android Coordinator &amp; UI</text>
+    <rect x="260" y="692" width="14" height="14" rx="3" fill="#EFF6FF" stroke="#1E40AF" stroke-width="1.5"/>
+    <text x="282" y="704">Pure-Java Core Mechanics</text>
+    <rect x="465" y="692" width="14" height="14" rx="3" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5"/>
+    <text x="487" y="704">Native JNI &amp; Protocol Controls</text>
+  </g>
+</svg>

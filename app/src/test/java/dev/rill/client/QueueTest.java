@@ -1,10 +1,20 @@
 package dev.rill.client;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
-import java.io.*;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.List;
+import java.util.UUID;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -48,8 +58,11 @@ public class QueueTest {
   @Test
   public void pathValidation() throws IOException {
     for (String s :
-        new String[] {"", "../notes", "/a/b", "folder//a", "folder/./b", "a\\b", "a/../b", "a\0b"})
+        new String[] {
+          "", "../notes", "/a/b", "folder//a", "folder/./b", "a\\b", "a/../b", "a\0b"
+        }) {
       assertThrows(s, IOException.class, () -> Store.validate(s));
+    }
     Store.validate("資料/notes.txt");
   }
 

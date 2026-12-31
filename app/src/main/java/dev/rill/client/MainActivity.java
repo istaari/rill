@@ -3,27 +3,67 @@ package dev.rill.client;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
-import android.content.*;
+import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.*;
-import android.view.*;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.*;
-import java.util.*;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.IntentCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+import com.google.android.material.textfield.TextInputLayout;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 
 public final class MainActivity extends Panels implements Rill.Observer {
-  private final List<Transfer> displayed = new ArrayList<>();
+  private static final int FILTER_COUNT = 4;
+  private static final String[] FILTER_LABELS = {"All", "Active", "Paused", "Done"};
+
   private List<Transfer> all = Collections.emptyList();
-  private final TextView[] tabs = new TextView[4], rates = new TextView[2];
+  private final TextView[] rates = new TextView[2];
   private final Trace[] traces = new Trace[2];
+  private final Chip[] filterChips = new Chip[FILTER_COUNT];
+  private TextInputLayout searchLayout;
   private EditText search;
   private ImageButton searchIcon;
   private int filter;
-  private ListView list;
-  private Rows rows;
+  private RecyclerView list;
+  private TransferAdapter adapter;
+  private LinearLayout emptyState;
+  private TextView emptyTitle;
+  private TextView emptyCaption;
+  private View clearFiltersBtn;
   private View loading;
+  private ExtendedFloatingActionButton fab;
   private boolean restoreActive;
+
+  private final OnBackPressedCallback searchBackCallback =
+      new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+          if (searchLayout.getVisibility() == View.VISIBLE) {
+            toggleSearch();
+          }
+        }
+      };
 
   @Override
   protected void onCreate(Bundle state) {
@@ -33,9 +73,12 @@ public final class MainActivity extends Panels implements Rill.Observer {
       exportId = state.getString("export");
       pendingDetail = state.getString("detail");
     }
+    getOnBackPressedDispatcher().addCallback(this, searchBackCallback);
+
     FrameLayout root = new FrameLayout(this);
     LinearLayout column = stack();
     root.addView(column, MATCH_PARENT, MATCH_PARENT);
+
     LinearLayout bar = row();
     bar.setPadding(dp(20), dp(10), dp(8), dp(8));
     ImageView logo = new ImageView(this);
@@ -43,126 +86,206 @@ public final class MainActivity extends Panels implements Rill.Observer {
     logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
     bar.addView(logo, dp(33), dp(33));
     gap(bar, 8);
-    bar.addView(text("Rill", 29, ink, true), flex());
+    bar.addView(text("Rill", 28, ink, true), flex());
     searchIcon = tool(R.drawable.search, "Search", v -> toggleSearch());
     bar.addView(searchIcon);
     bar.addView(tool(R.drawable.options, "Settings", v -> settings()));
     bar.addView(tool(R.drawable.more, "Transfer actions", this::bulk));
     column.addView(bar);
-    search = field("Search transfers", "");
-    search.setBackground(shape(surface, 16));
-    search.setSingleLine();
-    search.setVisibility(View.GONE);
-    LinearLayout.LayoutParams params = fill();
-    params.setMargins(dp(18), 0, dp(18), dp(10));
-    column.addView(search, params);
-    search.addTextChangedListener(
-        new TextWatcher() {
-          @Override
-          public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
 
-          @Override
-          public void afterTextChanged(Editable s) {}
+    searchLayout = textInput("Search transfers or info hash", "");
+    searchLayout.setVisibility(View.GONE);
+    search = searchLayout.getEditText();
+    if (search != null) {
+      search.setSingleLine();
+      search.addTextChangedListener(
+          new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
 
+            @Override
+            public void afterTextChanged(Editable s) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+              filterRows();
+            }
+          });
+    }
+    LinearLayout.LayoutParams searchParams = fill();
+    searchParams.setMargins(dp(16), 0, dp(16), dp(10));
+    column.addView(searchLayout, searchParams);
+
+    column.addView(buildHeader(), fill());
+
+    FrameLayout contentArea = new FrameLayout(this);
+    list = new RecyclerView(this);
+    list.setLayoutManager(new LinearLayoutManager(this));
+    list.setClipToPadding(false);
+    list.setPadding(dp(16), dp(6), dp(16), dp(104));
+    adapter =
+        new TransferAdapter(
+            this,
+            new TransferAdapter.Listener() {
+              @Override
+              public void onCardClick(Transfer t) {
+                details(t);
+              }
+
+              @Override
+              public void onActionClick(Transfer t) {
+                toggleJob(t);
+              }
+            });
+    list.setAdapter(adapter);
+    list.addOnScrollListener(
+        new RecyclerView.OnScrollListener() {
           @Override
-          public void onTextChanged(CharSequence s, int a, int b, int c) {
-            filterRows();
+          public void onScrolled(RecyclerView rv, int dx, int dy) {
+            if (dy > 8 && fab.isExtended()) {
+              fab.shrink();
+            } else if (dy < -8 && !fab.isExtended()) {
+              fab.extend();
+            }
           }
         });
-    list = new ListView(this);
-    list.setDivider(null);
-    list.setSelector(android.R.color.transparent);
-    list.setVerticalScrollBarEnabled(false);
-    list.setClipToPadding(false);
-    list.setPadding(dp(16), dp(6), dp(16), dp(100));
-    list.addHeaderView(header(), null, false);
-    rows = new Rows();
-    list.setAdapter(rows);
-    column.addView(list, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
-    TextView add = action("Add torrent", R.drawable.add, true, v -> addDialog(""));
-    add.setBackground(ripple(0xFF006A59, 24));
-    pad(add, 21, 16);
-    add.setElevation(dp(5));
+    contentArea.addView(list, MATCH_PARENT, MATCH_PARENT);
+
+    emptyState = buildEmptyState();
+    emptyState.setVisibility(View.GONE);
+    contentArea.addView(emptyState, MATCH_PARENT, MATCH_PARENT);
+
+    column.addView(contentArea, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+
+    fab = new ExtendedFloatingActionButton(this);
+    fab.setText("Add torrent");
+    fab.setIcon(getDrawable(R.drawable.add));
+    fab.setIconTint(ColorStateList.valueOf(0xFFFFFFFF));
+    fab.setTextColor(0xFFFFFFFF);
+    fab.setBackgroundTintList(ColorStateList.valueOf(0xFF006A59));
+    fab.setOnClickListener(v -> addDialog(""));
     FrameLayout.LayoutParams place =
         new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
     place.setMargins(dp(20), dp(12), dp(20), dp(20));
-    root.addView(add, place);
+    root.addView(fab, place);
+
     loading = new ProgressBar(this);
     root.addView(loading, new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER));
     install(root);
-    if (state == null) receive(getIntent());
-    else if (state.containsKey("query")) {
+
+    if (state == null) {
+      receive(getIntent());
+    } else if (state.containsKey("query")) {
       toggleSearch();
-      search.setText(state.getString("query"));
+      if (search != null) {
+        search.setText(state.getString("query"));
+      }
     }
   }
 
-  private LinearLayout header() {
-    LinearLayout header = stack(), panel = row();
+  private LinearLayout buildHeader() {
+    LinearLayout header = stack();
+    header.setPadding(dp(16), dp(4), dp(16), dp(8));
+
+    LinearLayout panel = row();
     panel.setBackground(shape(tile, 24));
-    pad(panel, 0, 19);
+    pad(panel, 0, 18);
     for (int i = 0; i < 2; i++) {
       if (i != 0) {
         View divider = new View(this);
         divider.setBackgroundColor(0x35FFFFFF);
-        panel.addView(divider, dp(1), dp(62));
+        panel.addView(divider, dp(1), dp(60));
       }
       LinearLayout col = stack();
-      pad(col, 19, 0);
+      pad(col, 18, 0);
       int color = i == 0 ? 0xFF87E9CB : 0xFFA8D6FF;
       TextView label = text(i == 0 ? "Download" : "Upload", 13, 0xFFE0F4ED, true);
       label.setCompoundDrawablesRelative(
           icon(i == 0 ? R.drawable.download : R.drawable.upload, color, 17), null, null, null);
       label.setCompoundDrawablePadding(dp(6));
       col.addView(label);
-      gap(col, 8);
-      rates[i] = text("0 B/s", 23, 0xFFFFFFFF, true);
+      gap(col, 6);
+      rates[i] = text("0 B/s", 22, 0xFFFFFFFF, true);
       limit(rates[i], 1);
       rates[i].setAutoSizeTextTypeUniformWithConfiguration(
-          12, 23, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-      col.addView(rates[i], MATCH_PARENT, dp(31));
+          12, 22, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+      col.addView(rates[i], MATCH_PARENT, dp(30));
       gap(col, 4);
       traces[i] = new Trace(color);
       col.addView(traces[i], MATCH_PARENT, dp(20));
       panel.addView(col, flex());
     }
     header.addView(panel, fill());
-    gap(header, 16);
-    LinearLayout filters = row();
-    filters.setBackground(shape(line, 16));
-    pad(filters, 4, 4);
-    String[] labels = {"All", "Active", "Paused", "Done"};
-    for (int i = 0; i < 4; i++) {
+    gap(header, 12);
+
+    ChipGroup filters = new ChipGroup(this);
+    filters.setSingleSelection(true);
+    filters.setSelectionRequired(true);
+    for (int i = 0; i < FILTER_COUNT; i++) {
       int idx = i;
-      TextView tab = text(labels[i], 14, muted, true);
-      tab.setGravity(Gravity.CENTER);
-      tab.setMinHeight(dp(42));
-      tab.setFocusable(true);
-      tab.setOnClickListener(
+      Chip chip = new Chip(this);
+      chip.setText(FILTER_LABELS[i]);
+      chip.setCheckable(true);
+      chip.setChecked(i == filter);
+      chip.setCheckedIconVisible(false);
+      chip.setChipBackgroundColor(
+          new ColorStateList(
+              new int[][] {{android.R.attr.state_checked}, {}}, new int[] {tint, surface}));
+      chip.setTextColor(
+          new ColorStateList(
+              new int[][] {{android.R.attr.state_checked}, {}}, new int[] {accent, muted}));
+      chip.setChipStrokeColor(ColorStateList.valueOf(line));
+      chip.setChipStrokeWidth(dp(1));
+      chip.setOnClickListener(
           v -> {
             filter = idx;
             filterRows();
           });
-      tabs[i] = tab;
-      filters.addView(tab, flex());
+      filterChips[i] = chip;
+      filters.addView(chip);
     }
     header.addView(filters, fill());
-    gap(header, 14);
     return header;
   }
 
+  private LinearLayout buildEmptyState() {
+    LinearLayout empty = stack();
+    empty.setGravity(Gravity.CENTER);
+    pad(empty, 24, 24);
+    ImageView art = new ImageView(this);
+    art.setImageResource(R.drawable.inbox);
+    empty.addView(art, dp(156), dp(116));
+    gap(empty, 14);
+    emptyTitle = text("", 21, ink, true);
+    empty.addView(emptyTitle);
+    gap(empty, 8);
+    emptyCaption = text("", 15, muted, false);
+    emptyCaption.setGravity(Gravity.CENTER);
+    emptyCaption.setLineSpacing(dp(4), 1);
+    empty.addView(emptyCaption);
+    gap(empty, 16);
+    clearFiltersBtn = tonalButton("Clear filters", 0, v -> showAll());
+    empty.addView(clearFiltersBtn);
+    return empty;
+  }
+
   private void toggleSearch() {
-    boolean open = search.getVisibility() != View.VISIBLE;
-    search.setVisibility(open ? View.VISIBLE : View.GONE);
+    boolean open = searchLayout.getVisibility() != View.VISIBLE;
+    searchLayout.setVisibility(open ? View.VISIBLE : View.GONE);
+    searchBackCallback.setEnabled(open);
     searchIcon.setContentDescription(open ? "Close search" : "Search");
     searchIcon.setImageDrawable(icon(open ? R.drawable.close : R.drawable.search, ink, 24));
     InputMethodManager ime = getSystemService(InputMethodManager.class);
-    if (open) {
+    if (open && search != null) {
       search.requestFocus();
-      search.post(() -> ime.showSoftInput(search, InputMethodManager.SHOW_IMPLICIT));
-    } else {
+      if (ime != null) {
+        search.post(() -> ime.showSoftInput(search, InputMethodManager.SHOW_IMPLICIT));
+      }
+    } else if (search != null) {
       search.setText("");
-      ime.hideSoftInputFromWindow(search.getWindowToken(), 0);
+      if (ime != null) {
+        ime.hideSoftInputFromWindow(search.getWindowToken(), 0);
+      }
     }
   }
 
@@ -214,8 +337,9 @@ public final class MainActivity extends Panels implements Rill.Observer {
     state.putInt("filter", filter);
     state.putString("export", exportId);
     state.putString("detail", detailId);
-    if (search.getVisibility() == View.VISIBLE)
+    if (searchLayout.getVisibility() == View.VISIBLE && search != null) {
       state.putString("query", search.getText().toString());
+    }
   }
 
   @Override
@@ -225,15 +349,21 @@ public final class MainActivity extends Panels implements Rill.Observer {
   }
 
   private void receive(Intent intent) {
-    if (intent == null) return;
+    if (intent == null) {
+      return;
+    }
     if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
       Uri uri = intent.getData();
-      if ("magnet".equalsIgnoreCase(uri.getScheme())) addDialog(uri.toString());
-      else if ("content".equals(uri.getScheme())) previewFile(uri);
+      if ("magnet".equalsIgnoreCase(uri.getScheme())) {
+        addDialog(uri.toString());
+      } else if ("content".equals(uri.getScheme())) {
+        previewFile(uri);
+      }
     } else if (Intent.ACTION_SEND.equals(intent.getAction())) {
-      Object stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-      if (stream instanceof Uri) previewFile((Uri) stream);
-      else {
+      Uri stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri.class);
+      if (stream != null) {
+        previewFile(stream);
+      } else {
         CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
         if (text != null) {
           String value = text.toString().trim();
@@ -246,17 +376,22 @@ public final class MainActivity extends Panels implements Rill.Observer {
 
   @Override
   public void render(List<Transfer> jobs) {
-    if (isDestroyed()) return;
+    if (isDestroyed()) {
+      return;
+    }
     loading.setVisibility(View.GONE);
     all = jobs;
-    long down = 0, up = 0;
+    long down = 0;
+    long up = 0;
     boolean active = false;
     for (Transfer t : jobs) {
       down += t.down;
       up += t.up;
       active |= t.active;
     }
-    if (restoreActive && active && !app.running()) app.launch();
+    if (restoreActive && active && !app.running()) {
+      app.launch();
+    }
     restoreActive = false;
     rates[0].setText(Transfer.rate(down));
     rates[1].setText(Transfer.rate(up));
@@ -268,173 +403,61 @@ public final class MainActivity extends Panels implements Rill.Observer {
 
   @Override
   void showAll() {
-    if (search.getVisibility() == View.VISIBLE) toggleSearch();
+    if (searchLayout.getVisibility() == View.VISIBLE) {
+      toggleSearch();
+    }
     filter = 0;
+    filterChips[0].setChecked(true);
     filterRows();
-    list.setSelection(0);
+    list.scrollToPosition(0);
   }
 
   private void filterRows() {
-    if (rows == null) return;
-    String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
-    displayed.clear();
+    if (adapter == null) {
+      return;
+    }
+    String query =
+        search == null ? "" : search.getText().toString().trim().toLowerCase(Locale.ROOT);
+    List<Transfer> displayed = new ArrayList<>();
+    int activeCount = 0;
+    int pausedCount = 0;
+    int doneCount = 0;
     for (Transfer t : all) {
-      if (filter == 1 && !t.active) continue;
-      if (filter == 2 && (t.active || t.complete && t.error.isEmpty())) continue;
-      if (filter == 3 && !t.complete) continue;
-      if (t.title.toLowerCase(Locale.ROOT).contains(query) || t.hash().contains(query))
-        displayed.add(t);
-    }
-    for (int i = 0; i < 4; i++) {
-      tabs[i].setSelected(i == filter);
-      tabs[i].setTextColor(i == filter ? accent : muted);
-      tabs[i].setBackground(ripple(i == filter ? surface : 0, 13));
-    }
-    rows.notifyDataSetChanged();
-  }
-
-  private final class Rows extends BaseAdapter {
-    @Override
-    public int getCount() {
-      return Math.max(1, displayed.size());
-    }
-
-    @Override
-    public Transfer getItem(int i) {
-      return displayed.isEmpty() ? null : displayed.get(i);
-    }
-
-    @Override
-    public long getItemId(int i) {
-      return i;
-    }
-
-    @Override
-    public int getViewTypeCount() {
-      return 2;
-    }
-
-    @Override
-    public int getItemViewType(int i) {
-      return displayed.isEmpty() ? 1 : 0;
-    }
-
-    @Override
-    public View getView(int pos, View old, ViewGroup parent) {
-      Transfer t = getItem(pos);
-      if (t == null) {
-        LinearLayout empty = stack();
-        empty.setGravity(Gravity.CENTER_HORIZONTAL);
-        gap(empty, 36);
-        ImageView art = new ImageView(MainActivity.this);
-        art.setImageResource(R.drawable.inbox);
-        empty.addView(art, dp(156), dp(116));
-        gap(empty, 14);
-        boolean fresh = all.isEmpty() && filter == 0 && search.getText().length() == 0;
-        empty.addView(text(fresh ? "No transfers yet" : "No matching transfers", 21, ink, true));
-        gap(empty, 8);
-        TextView caption =
-            text(
-                fresh
-                    ? "Add a magnet link or open a .torrent\nfile to start downloading."
-                    : "Try a different filter or search.",
-                15,
-                muted,
-                false);
-        caption.setGravity(Gravity.CENTER);
-        caption.setLineSpacing(dp(4), 1);
-        empty.addView(caption);
-        if (!fresh) {
-          gap(empty, 16);
-          empty.addView(action("Clear filters", 0, false, v -> showAll()));
-        }
-        return empty;
+      if (t.active) {
+        activeCount++;
+      } else if (t.complete && t.error.isEmpty()) {
+        doneCount++;
+      } else {
+        pausedCount++;
       }
-      Card card = old == null ? new Card() : (Card) old.getTag();
-      card.bind(t);
-      return card.outer;
+      if (filter == 1 && !t.active) {
+        continue;
+      }
+      if (filter == 2 && (t.active || t.complete && t.error.isEmpty())) {
+        continue;
+      }
+      if (filter == 3 && !t.complete) {
+        continue;
+      }
+      if (t.title.toLowerCase(Locale.ROOT).contains(query) || t.hash().contains(query)) {
+        displayed.add(t);
+      }
     }
-  }
+    filterChips[0].setText(FILTER_LABELS[0] + " (" + all.size() + ")");
+    filterChips[1].setText(FILTER_LABELS[1] + " (" + activeCount + ")");
+    filterChips[2].setText(FILTER_LABELS[2] + " (" + pausedCount + ")");
+    filterChips[3].setText(FILTER_LABELS[3] + " (" + doneCount + ")");
+    filterChips[filter].setChecked(true);
 
-  private final class Card {
-    final LinearLayout outer = stack(), card = stack();
-    final TextView title = text("", 17, ink, true), status = text("", 13, accent, true);
-    final TextView bytes = text("", 13, muted, false),
-        percent = text("", 14, ink, true),
-        info = text("", 13, muted, false);
-    final ImageButton button = tool(R.drawable.play, "Resume", v -> {});
-    final Meter meter = new Meter();
-
-    Card() {
-      outer.setTag(this);
-      outer.addView(card, fill());
-      gap(outer, 10);
-      card.setPadding(dp(17), dp(14), dp(16), dp(15));
-      card.setBackground(ripple(surface, 20));
-      card.setFocusable(true);
-      LinearLayout top = row(), names = stack();
-      limit(title, 2);
-      names.addView(title);
-      gap(names, 5);
-      names.addView(status);
-      top.addView(names, flex());
-      gap(top, 10);
-      button.setBackground(ripple(tint, 22));
-      top.addView(button, dp(48), dp(48));
-      card.addView(top);
-      gap(card, 13);
-      card.addView(meter, MATCH_PARENT, dp(6));
-      gap(card, 9);
-      LinearLayout stats = row();
-      stats.addView(bytes, flex());
-      stats.addView(percent);
-      card.addView(stats);
-      card.addView(info);
-    }
-
-    void bind(Transfer t) {
-      title.setText(t.title);
-      status.setText(t.status());
-      status.setTextColor(t.error.isEmpty() ? accent : red);
-      meter.set(t.percent());
-      meter.setVisibility(t.total == 0 ? View.GONE : View.VISIBLE);
-      bytes.setText(
-          t.total == 0 ? "Size unknown" : Transfer.bytes(t.done) + " / " + Transfer.bytes(t.total));
-      percent.setText(t.total == 0 ? "" : t.percent() + "%");
-      String desc = t.error;
-      if (t.active && desc.isEmpty())
-        desc =
-            "↓ "
-                + Transfer.rate(t.down)
-                + "    ↑ "
-                + Transfer.rate(t.up)
-                + "    "
-                + (t.down > 0 && !t.complete
-                    ? t.eta() + " left"
-                    : getResources().getQuantityString(R.plurals.peers, t.peers, t.peers));
-      info.setText(desc);
-      info.setPadding(0, dp(6), 0, 0);
-      info.setVisibility(desc.isEmpty() ? View.GONE : View.VISIBLE);
-      info.setTextColor(t.error.isEmpty() ? muted : red);
-      int res =
-          t.waiting()
-              ? R.drawable.file
-              : t.active ? R.drawable.pause : t.complete ? R.drawable.folder : R.drawable.play;
-      String label =
-          t.waiting()
-              ? "Choose files"
-              : t.active
-                  ? "Pause"
-                  : t.complete ? "View files" : !t.error.isEmpty() ? "Retry" : "Resume";
-      button.setImageDrawable(icon(res, accent, 22));
-      button.setContentDescription(label + " " + t.title);
-      button.setTooltipText(label);
-      button.setOnClickListener(
-          v -> {
-            if (!t.active && t.complete) details(t);
-            else toggleJob(t);
-          });
-      card.setOnClickListener(v -> details(t));
+    adapter.submitList(displayed);
+    boolean isEmpty = displayed.isEmpty();
+    emptyState.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+    list.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+    if (isEmpty) {
+      boolean fresh = all.isEmpty() && filter == 0 && query.isEmpty();
+      emptyTitle.setText(fresh ? R.string.empty_fresh_title : R.string.empty_filter_title);
+      emptyCaption.setText(fresh ? R.string.empty_fresh_caption : R.string.empty_filter_caption);
+      clearFiltersBtn.setVisibility(fresh ? View.GONE : View.VISIBLE);
     }
   }
 }

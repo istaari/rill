@@ -1,12 +1,36 @@
 package dev.rill.client;
 
-import java.io.*;
-import java.nio.file.*;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
 
 final class Store {
-  private final File queue, content;
+  private static final int JOB_VERSION = 1;
+  private static final int MAX_PATH_CHARS = 4000;
+  private static final int MAX_PATH_DEPTH = 128;
+  private static final int IO_BUFFER_BYTES = 32768;
+
+  private final File queue;
+  private final File content;
 
   Store(File base) throws IOException {
     queue = new File(base, "queue");
@@ -37,40 +61,68 @@ final class Store {
 
   static void validate(String path) throws IOException {
     if (path.isEmpty()
-        || path.length() > 4000
+        || path.length() > MAX_PATH_CHARS
         || path.startsWith("/")
         || path.indexOf('\\') >= 0
-        || path.indexOf('\0') >= 0) throw new IOException("Unsafe torrent filename.");
+        || path.indexOf('\0') >= 0) {
+      throw new IOException("Unsafe torrent filename.");
+    }
     String[] parts = path.split("/", -1);
-    if (parts.length > 128) throw new IOException("Too many nested folders.");
-    for (String part : parts)
-      if (part.isEmpty() || part.equals(".") || part.equals(".."))
+    if (parts.length > MAX_PATH_DEPTH) {
+      throw new IOException("Too many nested folders.");
+    }
+    for (String part : parts) {
+      if (part.isEmpty() || ".".equals(part) || "..".equals(part)) {
         throw new IOException("Unsafe torrent path.");
+      }
+    }
   }
 
   File ready(Transfer t, Transfer.Part p) throws IOException {
     validate(p.path);
-    File dir = data(t), file = new File(dir, p.path);
+    File dir = data(t);
+    File file = new File(dir, p.path);
     if (!t.complete
         || !t.selected.get(p.index)
         || !file.isFile()
         || file.length() != p.size
         || !file.getCanonicalPath().equals(new File(dir.getCanonicalFile(), p.path).getPath())
         || !file.getCanonicalPath()
-            .startsWith(content.getCanonicalPath() + File.separator + t.id + File.separator))
+            .startsWith(content.getCanonicalPath() + File.separator + t.id + File.separator)) {
       throw new IOException("File unavailable. Try rechecking this transfer.");
+    }
+    Path current = file.toPath();
+    Path rootPath = dir.toPath();
+    while (current != null && !current.equals(rootPath)) {
+      if (Files.isSymbolicLink(current)) {
+        throw new IOException("Unsafe symbolic link detected.");
+      }
+      current = current.getParent();
+    }
+    if (!t.allowRiskyFiles) {
+      FileSecurity.Assessment check = FileSecurity.verifyMagicBytes(file, p.path);
+      if (check.isBlocked()) {
+        throw new IOException(check.reason());
+      }
+    }
     return file;
   }
 
   static byte[] bounded(InputStream in, int max) throws IOException {
-    if (in == null) throw new IOException("Unable to open the document.");
-    byte[] buf = new byte[32768];
+    if (in == null) {
+      throw new IOException("Unable to open the document.");
+    }
+    byte[] buf = new byte[IO_BUFFER_BYTES];
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     for (int n; (n = in.read(buf)) != -1; ) {
-      if (out.size() > max - n) throw new IOException("Metadata is too large.");
+      if (out.size() > max - n) {
+        throw new IOException("Metadata is too large.");
+      }
       out.write(buf, 0, n);
     }
-    if (out.size() == 0) throw new IOException("The document is empty.");
+    if (out.size() == 0) {
+      throw new IOException("The document is empty.");
+    }
     return out.toByteArray();
   }
 
@@ -105,7 +157,7 @@ final class Store {
     atomic(
         record(t),
         out -> {
-          out.writeInt(1);
+          out.writeInt(JOB_VERSION);
           out.writeUTF(t.title);
           out.writeUTF(t.magnet);
           out.writeUTF(t.v1);
@@ -134,14 +186,18 @@ final class Store {
 
   List<Transfer> load(List<String> warnings) throws IOException {
     File[] files = queue.listFiles((d, s) -> s.endsWith(".job"));
-    if (files == null) throw new IOException("Cannot open the queue.");
+    if (files == null) {
+      throw new IOException("Cannot open the queue.");
+    }
     ArrayList<Transfer> result = new ArrayList<>();
     for (File f : files) {
       try (DataInputStream in =
           new DataInputStream(new BufferedInputStream(new FileInputStream(f)))) {
         Transfer t = new Transfer();
         t.id = UUID.fromString(f.getName().replace(".job", "")).toString();
-        if (in.readInt() != 1) throw new IOException("Unknown version");
+        if (in.readInt() != JOB_VERSION) {
+          throw new IOException("Unknown version");
+        }
         t.title = in.readUTF();
         t.magnet = in.readUTF();
         t.v1 = in.readUTF();
@@ -159,15 +215,18 @@ final class Store {
         t.trackers = in.readInt();
         t.count = in.readInt();
         int n = in.readInt();
-        if (n < 0 || n > t.count || t.count > Transfer.MAX_FILES)
+        if (n < 0 || n > t.count || t.count > Transfer.MAX_FILES) {
           throw new IOException("Bad file count");
+        }
         List<Transfer.Part> parts = new ArrayList<>();
         for (int i = 0; i < n; i++) {
           int index = in.readInt();
           String path = in.readUTF();
           validate(path);
           long length = in.readLong();
-          if (index < 0 || index >= t.count || length < 0) throw new IOException("Invalid entry");
+          if (index < 0 || index >= t.count || length < 0) {
+            throw new IOException("Invalid entry");
+          }
           parts.add(new Transfer.Part(index, path, length));
           if (in.readBoolean()) {
             t.selected.set(index);
@@ -187,7 +246,7 @@ final class Store {
   // Caller releases all native storage and export streams before removal.
   void delete(Transfer t) throws IOException {
     Path dir = data(t).toPath();
-    if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS))
+    if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
       Files.walkFileTree(
           dir,
           new SimpleFileVisitor<Path>() {
@@ -200,11 +259,14 @@ final class Store {
             @Override
             public FileVisitResult postVisitDirectory(Path p, IOException failure)
                 throws IOException {
-              if (failure != null) throw failure;
+              if (failure != null) {
+                throw failure;
+              }
               Files.delete(p);
               return FileVisitResult.CONTINUE;
             }
           });
+    }
     Files.deleteIfExists(resume(t).toPath());
     Files.deleteIfExists(input(t).toPath());
     Files.deleteIfExists(record(t).toPath());
